@@ -2900,7 +2900,9 @@
     <string name="aloud_pack_state_loading">Loading…</string>
     <string name="aloud_pack_download_started">Background download started: %1$s (safe to close this page)</string>
     <string name="aloud_pack_dir">Sound and music folder</string>
-    <string name="aloud_pack_dir_summary">Current: %1$s. Kept in the public Download folder so reinstalling keeps it</string>
     <string name="aloud_pack_dir_reset">Restore default folder</string>
     <string name="aloud_pack_dir_dialog_message">Leave blank to use the default Download/yuedu/aloudSound; make sure any custom absolute path is writable</string>
+    <string name="aloud_pack_dir_summary">Current: %1$s (writable, survives reinstall)</string>
+    <string name="aloud_pack_dir_summary_unwritable">Current: %1$s (not writable; pick another folder or grant all-files access)</string>
+    <string name="aloud_pack_dir_not_writable">This folder is not writable. Pick another one or grant all-files access in system settings.</string>
 </resources>

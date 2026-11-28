@@ -27,6 +27,7 @@ import io.legado.app.lib.dialogs.showIntegerInputDialog
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 import io.legado.app.help.sound.AloudSoundPaths
+import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.help.sound.SoundPackManager
 import io.legado.app.lib.prefs.SwitchPreference
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
@@ -136,26 +137,64 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             }
         }
 
-        /** 音效音乐目录：默认放公共下载目录，重装不丢；改动后立即迁移旧文件。 */
+        /**
+         * 音效音乐目录：点击调用系统文件夹选择器（SAF），选定后持久化授权并立即迁移旧文件。
+         * summary 里同时给出真实路径与可写状态，避免"看起来设了其实写不进去"。
+         */
         private fun initSoundDirEntry() {
-            val preference = findPreference<Preference>("aloudSoundRootDir") ?: return
-            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val path = AloudSoundPaths.root().absolutePath
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    preference.summary = getString(R.string.aloud_pack_dir_summary, path)
-                }
-            }
-            preference.setOnPreferenceChangeListener { _, _ ->
-                AloudSoundPaths.invalidate()
-                lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { AloudSoundPaths.migrateFromPrivate() }
-                    val path = AloudSoundPaths.root().absolutePath
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        preference.summary = getString(R.string.aloud_pack_dir_summary, path)
-                    }
+            val preference = findPreference<Preference>("aloudSoundDirPicker") ?: return
+            refreshDirSummary(preference)
+            preference.setOnPreferenceClickListener {
+                soundDirSelect.launch {
+                    mode = HandleFileContract.DIR_SYS
+                    title = getString(R.string.aloud_pack_dir)
                 }
                 true
             }
+        }
+
+        private val soundDirSelect = registerForActivityResult(HandleFileContract()) { result ->
+            val uri = result.uri ?: return@registerForActivityResult
+            runCatching {
+                requireContext().contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            AppConfig.aloudSoundTreeUri = uri.toString()
+            AloudSoundPaths.invalidate()
+            val preference = findPreference<Preference>("aloudSoundDirPicker")
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { AloudSoundPaths.migrateFromPrivate() }
+                val status = AloudSoundPaths.status()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    preference?.let { refreshDirSummary(it, status) }
+                    if (!status.writable) {
+                        toastOnUi(R.string.aloud_pack_dir_not_writable)
+                    }
+                }
+            }
+        }
+
+        private fun refreshDirSummary(preference: Preference) {
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val status = AloudSoundPaths.status()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    refreshDirSummary(preference, status)
+                }
+            }
+        }
+
+        private fun refreshDirSummary(
+            preference: Preference,
+            status: AloudSoundPaths.Status
+        ) {
+            preference.summary = getString(
+                if (status.writable) R.string.aloud_pack_dir_summary
+                else R.string.aloud_pack_dir_summary_unwritable,
+                status.path
+            )
         }
 
         /** 音量与分析字数是数值项：点击直接弹输入框，避免只有滑块、看不出点没点上。 */

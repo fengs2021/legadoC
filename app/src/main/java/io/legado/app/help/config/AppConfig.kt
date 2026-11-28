@@ -1686,6 +1686,14 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         get() = appCtx.getPrefString(PreferKey.aloudSoundRootDir).orEmpty().trim()
         set(value) = appCtx.putPrefString(PreferKey.aloudSoundRootDir, value.trim())
 
+    /**
+     * 用户通过系统文件夹选择器选定的目录（SAF tree uri）。
+     * 优先按它解析出的真实路径读写；解析不出来时回退到其他候选目录。
+     */
+    var aloudSoundTreeUri: String
+        get() = appCtx.getPrefString(PreferKey.aloudSoundTreeUri).orEmpty().trim()
+        set(value) = appCtx.putPrefString(PreferKey.aloudSoundTreeUri, value.trim())
+
     val replaceEnableDefault get() = appCtx.getPrefBoolean(PreferKey.replaceEnableDefault, true)
 
     val webDavDir get() = appCtx.getPrefString(PreferKey.webDavDir, "legado")

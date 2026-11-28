@@ -21,9 +21,8 @@
         app:allowDividerBelow="false"
         app:iconSpaceReserved="false">
 
-        <io.legado.app.lib.prefs.EditTextPreference
-            android:dialogMessage="@string/aloud_pack_dir_dialog_message"
-            android:key="aloudSoundRootDir"
+        <io.legado.app.lib.prefs.Preference
+            android:key="aloudSoundDirPicker"
             android:title="@string/aloud_pack_dir"
             app:iconSpaceReserved="false" />
 
@@ -54,15 +53,13 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SeekBarPreference
-            android:clickable="false"
             android:defaultValue="480"
             android:key="aloudSoundAnalysisChars"
             android:summary="@string/aloud_pack_analysis_chars_summary"
             android:title="@string/aloud_pack_analysis_chars"
             app:MaxValue="2000"
             app:MinValue="120"
-            app:iconSpaceReserved="false"
-            app:selectable="false" />
+            app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
@@ -72,15 +69,13 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SeekBarPreference
-            android:clickable="false"
             android:defaultValue="80"
             android:key="aloudSoundEffectVolume"
             android:summary="@string/aloud_sound_effect_volume_summary_plain"
             android:title="@string/aloud_sound_effect_volume"
             app:MaxValue="100"
             app:MinValue="0"
-            app:iconSpaceReserved="false"
-            app:selectable="false" />
+            app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
@@ -90,26 +85,22 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SeekBarPreference
-            android:clickable="false"
             android:defaultValue="30"
             android:key="aloudBgmVolume"
             android:summary="@string/aloud_bgm_volume_summary_plain"
             android:title="@string/aloud_bgm_volume"
             app:MaxValue="100"
             app:MinValue="0"
-            app:iconSpaceReserved="false"
-            app:selectable="false" />
+            app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SeekBarPreference
-            android:clickable="false"
             android:defaultValue="35"
             android:key="aloudBgmDuckRatio"
             android:summary="@string/aloud_bgm_duck_summary_plain"
             android:title="@string/aloud_bgm_duck"
             app:MaxValue="100"
             app:MinValue="0"
-            app:iconSpaceReserved="false"
-            app:selectable="false" />
+            app:iconSpaceReserved="false" />
 
     </io.legado.app.lib.prefs.PreferenceCategory>
 
