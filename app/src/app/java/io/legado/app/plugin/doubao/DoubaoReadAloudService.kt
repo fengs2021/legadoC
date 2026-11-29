@@ -590,8 +590,12 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
             return
         }
         upReadAloudLoading(true)
+        // 音效替换规则：先把正文过一遍规则链，标记位置抽出成 cue，念的是去掉标记的文本
+        val ruleResult = applySoundRules(text)
+        val speakText = ruleResult.first
+        val ruleCues = ruleResult.second
         synthJob = scope.launch {
-            val chunks = buildChunks(text).filter { it.text.isNotBlank() }
+            val chunks = buildChunks(speakText).filter { it.text.isNotBlank() }
             val hits = chunks.count { cachedAudioFile(it.text, it.voiceId) != null }
             probe("段开始：nowSpeak=" + nowSpeak + " 片段=" + chunks.size + " 缓存命中=" + hits + " 需合成=" + (chunks.size - hits))
             val synthStart = System.currentTimeMillis()
@@ -629,8 +633,8 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
                 currentChunkIndex = 0
                 // 换章：把本章段落交给引擎，供 AI 匹配音效（已有缓存时不重复请求）
                 soundEngine.onChapterChanged(currentChapterIndex, contentList)
-                // 段开始：重置本段 cue，触发关键词规则，同时压低背景音乐
-                soundEngine.onSegmentStarted(nowSpeak, text)
+                // 段开始：带上规则音效的 cue，按标记位置触发，同时压低背景音乐
+                soundEngine.onSegmentStarted(nowSpeak, speakText, ruleCues)
                 exoPlayer.clearMediaItems()
                 files.forEach { file ->
                     exoPlayer.addMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(file)))
@@ -639,10 +643,32 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
                 exoPlayer.play()
                 upReadAloudLoading(false)
                 updateSpeakerLabelFromChunk()
-                trackProgress(text)
+                trackProgress(speakText)
             }
             schedulePrefetch(playChunks.firstOrNull()?.voiceId ?: DoubaoVoices.resolveVoice())
         }
+    }
+
+    /**
+     * 跑音效替换规则。
+     *
+     * 没有规则生效时原样返回，保证零回归；有生效时刻日志记录缩短了多少字、抽出几个音效，
+     * 便于判断规则是否真的在跑。
+     */
+    private fun applySoundRules(text: String): Pair<String, List<io.legado.app.help.sound.SoundRuleEngine.EffectCue>> {
+        if (text.isBlank()) return text to emptyList()
+        if (!AppConfig.aloudSoundEffectEnabled) return text to emptyList()
+        val result = runCatching { io.legado.app.help.sound.SoundRuleEngine.apply(text) }
+            .onFailure { AppLog.put("音效规则处理失败", it) }
+            .getOrNull() ?: return text to emptyList()
+        if (result.text == text && result.cues.isEmpty()) return text to emptyList()
+        ReadAloudDebugLog.add(
+            "音效",
+            "规则生效：段=" + nowSpeak + " 音效=" + result.cues.size +
+                " 字数 " + text.length + "→" + result.text.length +
+                " 变更规则=" + result.appliedRules
+        )
+        return result.text to result.cues
     }
 
     private fun updateSpeakerLabelFromChunk() {

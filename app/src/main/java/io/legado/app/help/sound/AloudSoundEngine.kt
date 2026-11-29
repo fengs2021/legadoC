@@ -252,7 +252,17 @@ class AloudSoundEngine(
         log("配乐使用音乐包按章轮换：共 " + packFiles.size + " 首");
     }
 
-    fun onSegmentStarted(segmentIndex: Int, text: String?) {
+    /**
+     * 一段开始播放。
+     *
+     * [ruleCues] 是音效替换规则从正文里抽出来的标记位置：有它就优先用规则音效
+     * （Z 阅读的实际做法，位置就是字符偏移），没有才回退到 AI 时间线。
+     */
+    fun onSegmentStarted(
+        segmentIndex: Int,
+        text: String?,
+        ruleCues: List<SoundRuleEngine.EffectCue> = emptyList()
+    ) {
         if (!attached) return
         // 分段配乐：按 LLM 的编排在该段开头切曲，同一首保持不动
         if (AppConfig.aloudBgmEnabled) {
@@ -264,7 +274,29 @@ class AloudSoundEngine(
             }
         }
         firedCueKeys.clear()
-        pendingCues = timeline?.cuesFor(segmentIndex).orEmpty()
+        val fromRules = ruleCues.map { cue ->
+            AiSoundTimelineHelper.SoundCue(
+                segmentIndex = segmentIndex,
+                effectName = cue.effectName,
+                offsetChars = cue.offset,
+                volume = 1f
+            )
+        }.sortedBy { it.offsetChars }
+        pendingCues = if (fromRules.isNotEmpty()) {
+            fromRules
+        } else {
+            timeline?.cuesFor(segmentIndex).orEmpty()
+        }
+        if (fromRules.isNotEmpty()) {
+            val files = fromRules.mapNotNull { SoundPackManager.findByName(it.effectName) }
+            if (files.size < fromRules.size) {
+                val missing = fromRules.map { it.effectName }
+                    .filter { SoundPackManager.findByName(it) == null }
+                log("规则音效缺文件：" + missing.joinToString("、"))
+            }
+            if (files.isNotEmpty()) soundEffect.preloadFiles(files.distinctBy { it.absolutePath })
+            log("规则音效就绪：段=" + segmentIndex + " 数量=" + fromRules.size)
+        }
         if (AppConfig.aloudSoundEffectEnabled) {
             runCatching { soundEffect.onText(text) }
                 .onFailure { AppLog.put("音效触发异常", it) }
