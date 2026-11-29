@@ -2915,4 +2915,21 @@
     <string name="aloud_preview_no_files">%1$s: no downloaded files yet, download the packs first</string>
     <string name="aloud_preview_failed">Preview failed: %1$s</string>
     <string name="aloud_prompt_kind_bgm_segments">Segment BGM arrangement</string>
+    <string name="sound_rule_manage">Sound rule manager</string>
+    <string name="sound_rule_manage_summary">Edit replacement rules that insert sound effects while reading aloud</string>
+    <string name="sound_rule_search_hint">Search name / pattern / replacement / group</string>
+    <string name="sound_rule_tab_all">All</string>
+    <string name="sound_rule_tab_basic">Basic</string>
+    <string name="sound_rule_tab_link">Transition</string>
+    <string name="sound_rule_tab_ai">AI effects</string>
+    <string name="sound_rule_invert">Invert</string>
+    <string name="sound_rule_delete">Delete</string>
+    <string name="sound_rule_none_selected">Select rules first</string>
+    <string name="sound_rule_delete_confirm">Delete the %1$d selected rules?</string>
+    <string name="sound_rule_deleted">Deleted</string>
+    <string name="sound_rule_selected">Selected %1$d / %2$d</string>
+    <string name="sound_rule_group_menu">Group: %1$s</string>
+    <string name="sound_rule_group_enable_all">Enable all</string>
+    <string name="sound_rule_group_disable_all">Disable all</string>
+    <string name="sound_rule_group_delete_all">Delete group</string>
 </resources>

@@ -42,6 +42,11 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference
+            android:key="soundRuleManage"
+            android:icon="@drawable/ic_volume_up"
+            android:summary="@string/sound_rule_manage_summary"
+            android:title="@string/sound_rule_manage" />
+        <io.legado.app.lib.prefs.Preference
             android:key="dictRuleManage"
             android:summary="@string/config_dict_rule"
             android:title="@string/dict_rule"

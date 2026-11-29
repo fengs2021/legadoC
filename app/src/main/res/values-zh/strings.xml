@@ -2747,4 +2747,21 @@
     <string name="aloud_preview_no_files">%1$s：还没有已下载的文件，请先下载音效音乐包</string>
     <string name="aloud_preview_failed">试听失败：%1$s</string>
     <string name="aloud_prompt_kind_bgm_segments">配乐分段编排</string>
+    <string name="sound_rule_manage">音效规则管理</string>
+    <string name="sound_rule_manage_summary">编辑朗读时自动插入音效的替换规则（全部音效 / 普通音效 / 衔接音效 / AI音效）</string>
+    <string name="sound_rule_search_hint">搜索名称 / 匹配 / 替换为 / 分组</string>
+    <string name="sound_rule_tab_all">全部音效</string>
+    <string name="sound_rule_tab_basic">普通音效</string>
+    <string name="sound_rule_tab_link">衔接音效</string>
+    <string name="sound_rule_tab_ai">AI音效</string>
+    <string name="sound_rule_invert">反选</string>
+    <string name="sound_rule_delete">删除</string>
+    <string name="sound_rule_none_selected">请先勾选规则</string>
+    <string name="sound_rule_delete_confirm">确定删除选中的 %1$d 条规则？删除后可在状态文件里恢复</string>
+    <string name="sound_rule_deleted">已删除</string>
+    <string name="sound_rule_selected">已选 %1$d / %2$d</string>
+    <string name="sound_rule_group_menu">分组：%1$s</string>
+    <string name="sound_rule_group_enable_all">全部启用</string>
+    <string name="sound_rule_group_disable_all">全部停用</string>
+    <string name="sound_rule_group_delete_all">删除本组</string>
 </resources>
