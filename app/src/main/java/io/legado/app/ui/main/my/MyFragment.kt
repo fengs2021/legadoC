@@ -536,6 +536,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
                 }
                 "replaceManage" -> startActivity<ReplaceRuleActivity>()
                 "soundRuleManage" -> startActivity<io.legado.app.ui.book.read.config.SoundRuleManageActivity>()
+                "soundSettingsEntry" -> startActivity<io.legado.app.ui.book.read.config.AloudSoundSettingsActivity>()
                 "dictRuleManage" -> startActivity<DictRuleActivity>()
                 "txtTocRuleManage" -> startActivity<TxtTocRuleActivity>()
                 "bookmark" -> startActivity<AllBookmarkActivity>()

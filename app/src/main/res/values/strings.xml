@@ -2961,4 +2961,5 @@
     <string name="aloud_bgm_dir_summary">Current: %1$s (%2$d tracks) · name like theme_scene_mood_001.mp3</string>
     <string name="aloud_bgm_dir_empty">Current: %1$s (no music yet) · name like theme_scene_mood_001.mp3</string>
     <string name="aloud_bgm_dir_switched">Music folder set: %1$s</string>
+    <string name="aloud_sound_settings_summary">Switches, volumes, folders, AI prompts and matching for sounds and BGM</string>
 </resources>

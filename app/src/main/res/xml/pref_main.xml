@@ -42,15 +42,32 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference
-            android:key="soundRuleManage"
-            android:icon="@drawable/ic_volume_up"
-            android:summary="@string/sound_rule_manage_summary"
-            android:title="@string/sound_rule_manage" />
-        <io.legado.app.lib.prefs.Preference
             android:key="dictRuleManage"
             android:summary="@string/config_dict_rule"
             android:title="@string/dict_rule"
             app:iconSpaceReserved="false" />
+
+    </io.legado.app.lib.prefs.PreferenceCategory>
+
+    <io.legado.app.lib.prefs.PreferenceCategory
+        android:key="aloudSoundCategory"
+        android:title="@string/aloud_sound_category"
+        app:allowDividerAbove="false"
+        app:allowDividerBelow="false"
+        app:iconSpaceReserved="false"
+        app:layout="@layout/view_preference_category">
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="soundSettingsEntry"
+            android:icon="@drawable/ic_volume_up"
+            android:summary="@string/aloud_sound_settings_summary"
+            android:title="@string/aloud_sound_category" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="soundRuleManage"
+            android:icon="@drawable/ic_volume_up"
+            android:summary="@string/sound_rule_manage_summary"
+            android:title="@string/sound_rule_manage" />
 
     </io.legado.app.lib.prefs.PreferenceCategory>
 
