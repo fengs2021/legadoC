@@ -89,22 +89,59 @@ object SoundPackManager {
 
     fun states(): List<PackState> = packs().mapNotNull { state(it.id) }
 
-    /** 按名字在已下载的包里查找音频；返回第一个命中的本地文件。 */
-    fun findByName(name: String): File? {
-        val target = name.trim()
-        if (target.isEmpty()) return null
+    @Volatile
+    private var nameIndex: Map<String, File>? = null
+
+    /**
+     * 音效名索引：文件名的**归一化形式**映射到本地文件。
+     *
+     * 素材库命名带「音效」后缀（刀斩密集音效.mp3），而规则标记里是「刀斩密集」，
+     * 直接按名字比对永远对不上；归一化时统一去掉「音效/声音/声」与标点空白，
+     * 两边就能自然对上。索引只建一次，之后查表是 O(1)（原来每次触发要扫 8856 个文件）。
+     */
+    private fun index(): Map<String, File> {
+        nameIndex?.let { return it }
+        val map = HashMap<String, File>()
         packs().forEach { pack ->
-            val hit = pack.files.firstOrNull { relative ->
-                val fileName = relative.substringAfterLast('/')
-                val bare = fileName.substringBeforeLast('.', fileName)
-                bare == target || fileName == target
-            }
-            if (hit != null) {
-                val file = localFile(pack, hit)
-                if (file.isFile && file.length() > 0) return file
+            pack.files.forEach { relative ->
+                val file = localFile(pack, relative)
+                if (!file.isFile || file.length() <= 0) return@forEach
+                val bare = relative.substringAfterLast('/').substringBeforeLast('.')
+                val key = normalizeName(bare)
+                if (key.isNotEmpty()) map.putIfAbsent(key, file)
             }
         }
-        return null
+        nameIndex = map
+        return map
+    }
+
+    /** 供挂载时预热，避免首次触发音效时在主路径上扫盘。 */
+    fun warmUpIndex() {
+        runCatching { index() }
+    }
+
+    fun invalidateNameIndex() {
+        nameIndex = null
+    }
+
+    /** 供其他模块复用同一套名字归一规则（本地关键词匹配也按这个对齐）。 */
+    fun nameKey(raw: String): String = normalizeName(raw)
+
+    private fun normalizeName(raw: String): String {
+        var name = raw.trim()
+        listOf("音效", "声音", "声").forEach { suffix ->
+            if (name.length > suffix.length && name.endsWith(suffix)) {
+                name = name.removeSuffix(suffix)
+            }
+        }
+        return name.replace(Regex("[\\s\\p{Punct}（）【】〔〕·、]"), "").trim()
+    }
+
+    /** 按名字在已下载的包里查找音频；名字会做后缀与标点归一。 */
+    fun findByName(name: String): File? {
+        val key = normalizeName(name)
+        if (key.isEmpty()) return null
+        return index()[key]
     }
 
     // ===================== 后台下载调度 =====================
@@ -162,6 +199,7 @@ object SoundPackManager {
                 delay(60)
                 progressMap[packId] = PackProgress(packId, done.coerceAtMost(pack.total), pack.total, true, failed)
             }
+            invalidateNameIndex()
             // 结束以磁盘实测为准：rename 失败、权限不足等情况不会虚报完成
             val actual = pack.files.count { relative ->
                 val file = localFile(pack, relative)

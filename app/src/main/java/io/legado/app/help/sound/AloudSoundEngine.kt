@@ -75,6 +75,8 @@ class AloudSoundEngine(
             // 首次切到公共目录时把旧的私有目录文件搬过去，避免重复下载
             runCatching { AloudSoundPaths.migrateFromPrivate() }
                 .onFailure { AppLog.put("音效目录迁移失败", it) }
+            runCatching { SoundPackManager.warmUpIndex() }
+                .onFailure { AppLog.put("音效名索引构建失败", it) }
             runCatching { localMatcher.build() }
                 .onFailure { AppLog.put("本地音效索引构建失败", it) }
         }

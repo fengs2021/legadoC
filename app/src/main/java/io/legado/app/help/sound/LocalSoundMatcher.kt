@@ -36,9 +36,10 @@ class LocalSoundMatcher {
         }
         val index = HashMap<String, MutableList<SoundLibraryIndex.Entry>>()
         entries.forEach { entry ->
-            if (!files.containsKey(entry.name)) return@forEach
+            val entryKey = SoundPackManager.nameKey(entry.name)
+            if (!files.containsKey(entryKey)) return@forEach
             val keys = HashSet<String>()
-            keys.add(entry.name)
+            keys.add(entryKey)
             entry.keywords.forEach { keyword ->
                 if (keyword.isNotBlank()) keys.add(keyword)
             }
@@ -61,8 +62,10 @@ class LocalSoundMatcher {
             pack.files.forEach { relative ->
                 val file = SoundPackManager.localFile(pack, relative)
                 if (!file.isFile || file.length() <= 0) return@forEach
-                val name = relative.substringAfterLast('/').substringBeforeLast('.')
-                if (!result.containsKey(name)) result[name] = file
+                val name = SoundPackManager.nameKey(
+                    relative.substringAfterLast('/').substringBeforeLast('.')
+                )
+                if (name.isNotEmpty() && !result.containsKey(name)) result[name] = file
             }
         }
         return result
@@ -82,10 +85,16 @@ class LocalSoundMatcher {
             val single = ch.toString()
             val two = if (i + 1 < chars) text.substring(i, i + 2) else ""
             if (two.isNotEmpty() && two in keywordIndex) {
-                keywordIndex[two]?.forEach { hits[it.name] = (hits[it.name] ?: 0) + 2 }
+                keywordIndex[two]?.forEach { hit ->
+                    val key = SoundPackManager.nameKey(hit.name)
+                    hits[key] = (hits[key] ?: 0) + 2
+                }
             }
             if (single in keywordIndex) {
-                keywordIndex[single]?.forEach { hits[it.name] = (hits[it.name] ?: 0) + 1 }
+                keywordIndex[single]?.forEach { hit ->
+                    val key = SoundPackManager.nameKey(hit.name)
+                    hits[key] = (hits[key] ?: 0) + 1
+                }
             }
             i++
         }
