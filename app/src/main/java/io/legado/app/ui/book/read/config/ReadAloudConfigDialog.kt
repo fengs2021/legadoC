@@ -165,6 +165,17 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             AppConfig.aloudSoundTreeUri = uri.toString()
             AloudSoundPaths.invalidate()
             val preference = findPreference<Preference>("aloudSoundDirPicker")
+            // 先立刻反映用户的选择：迁移上万文件要几分钟，不能等它跑完才刷新
+            val picked = AloudSoundPaths.treePath()
+            if (picked != null && preference != null) {
+                preference.summary = getString(
+                    R.string.aloud_pack_dir_summary_migrating,
+                    picked.absolutePath
+                )
+                toastOnUi(getString(R.string.aloud_pack_dir_switched, picked.absolutePath))
+            } else {
+                toastOnUi(getString(R.string.aloud_pack_dir_unresolved, uri.toString()))
+            }
             lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { AloudSoundPaths.migrateFromPrivate() }
                 val status = AloudSoundPaths.status()

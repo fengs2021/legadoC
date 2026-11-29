@@ -2737,4 +2737,7 @@
     <string name="aloud_pack_dir_summary">当前：%1$s（可写，重装应用不会丢）</string>
     <string name="aloud_pack_dir_summary_unwritable">当前：%1$s（不可写，请换一个目录或授予所有文件访问权限）</string>
     <string name="aloud_pack_dir_not_writable">该目录不可写，请换一个目录，或在系统设置里授予「所有文件访问权限」</string>
+    <string name="aloud_pack_dir_summary_migrating">当前：%1$s（正在后台迁移旧文件…）</string>
+    <string name="aloud_pack_dir_switched">已切换到 %1$s，旧文件后台迁移中</string>
+    <string name="aloud_pack_dir_unresolved">已保存选择，但该目录无法转成真实路径：%1$s</string>
 </resources>

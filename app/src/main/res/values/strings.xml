@@ -2905,4 +2905,7 @@
     <string name="aloud_pack_dir_summary">Current: %1$s (writable, survives reinstall)</string>
     <string name="aloud_pack_dir_summary_unwritable">Current: %1$s (not writable; pick another folder or grant all-files access)</string>
     <string name="aloud_pack_dir_not_writable">This folder is not writable. Pick another one or grant all-files access in system settings.</string>
+    <string name="aloud_pack_dir_summary_migrating">Current: %1$s (migrating existing files in background…)</string>
+    <string name="aloud_pack_dir_switched">Switched to %1$s; migrating old files in background</string>
+    <string name="aloud_pack_dir_unresolved">Selection saved, but this folder has no resolvable real path: %1$s</string>
 </resources>

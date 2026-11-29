@@ -103,9 +103,22 @@ object AloudSoundPaths {
      * 把旧私有目录里已下载的内容搬到当前根目录，只补缺、不覆盖。
      * 切换目录后调用一次，避免用户重新下载已有素材。
      */
+    @Volatile
+    private var migrating = false
+
     fun migrateFromPrivate() {
+        if (migrating) return
         val legacy = File(appCtx.filesDir, "aloudSound")
         if (!legacy.isDirectory) return
+        migrating = true
+        try {
+            migrateInternal(legacy)
+        } finally {
+            migrating = false
+        }
+    }
+
+    private fun migrateInternal(legacy: File) {
         val target = root()
         if (target.absolutePath == legacy.absolutePath) return
         runCatching {
