@@ -2785,4 +2785,12 @@
     <string name="sound_rule_field_regex">按正则匹配</string>
     <string name="sound_rule_pattern_required">匹配式不能为空</string>
     <string name="sound_rule_saved">已保存</string>
+    <string name="sound_rule_preview_none">这条规则不产生音效（替换式里没有 (××音效) 标记）：%1$s</string>
+    <string name="sound_rule_preview_playing">试听 %1$s：%2$s</string>
+    <string name="aloud_sound_dir">音效文件夹</string>
+    <string name="aloud_sound_dir_summary">当前：%1$s（%2$d 个音效文件）</string>
+    <string name="aloud_bgm_dir">音乐文件夹</string>
+    <string name="aloud_bgm_dir_summary">当前：%1$s（%2$d 首配乐）· 命名建议 题材_场景_情绪_序号.mp3</string>
+    <string name="aloud_bgm_dir_empty">当前：%1$s（还没有音乐文件）· 命名建议 题材_场景_情绪_序号.mp3</string>
+    <string name="aloud_bgm_dir_switched">已设置音乐目录：%1$s</string>
 </resources>

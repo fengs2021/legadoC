@@ -65,8 +65,9 @@ object AloudSoundPaths {
     }
 
     /** 把 SAF tree uri 还原成真实路径：primary 映射到主存储，其他卷映射到 /storage/<卷>。 */
-    fun treePath(): File? {
-        val raw = AppConfig.aloudSoundTreeUri
+    fun treePath(): File? = treeUriToPath(AppConfig.aloudSoundTreeUri)
+
+    fun treeUriToPath(raw: String): File? {
         if (raw.isBlank()) return null
         return runCatching {
             val uri = Uri.parse(raw)
@@ -81,6 +82,41 @@ object AloudSoundPaths {
             }
             File(base, relative)
         }.onFailure { AppLog.put("音效目录解析失败", it) }.getOrNull()
+    }
+
+    /**
+     * 背景音乐根目录：用户单独选的目录优先，其次显式配置的路径，最后回退到音效目录下的 music。
+     * 音乐与音效是两套素材，目录也允许分开。
+     */
+    @Volatile
+    private var bgmResolved: File? = null
+
+    fun bgmRoot(): File {
+        bgmResolved?.let { return it }
+        val candidates = buildList {
+            bgmTreePath()?.let { add(it) }
+            val custom = AppConfig.aloudBgmDirPath
+            if (custom.isNotBlank()) add(File(custom))
+            add(File(root(), "music"))
+        }
+        var picked = candidates.last()
+        for (dir in candidates) {
+            if (writable(dir)) {
+                picked = dir
+                break
+            }
+        }
+        picked.mkdirs()
+        bgmResolved = picked
+        ReadAloudDebugLog.add("配乐", "音乐目录：" + picked.absolutePath)
+        return picked
+    }
+
+    /** 从音乐目录的 tree uri 还原真实路径。 */
+    fun bgmTreePath(): File? = treeUriToPath(AppConfig.aloudBgmTreeUri)
+
+    fun invalidateBgm() {
+        bgmResolved = null
     }
 
     fun packsDir(): File = File(root(), "packs").apply { mkdirs() }

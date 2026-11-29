@@ -23,7 +23,12 @@
 
         <io.legado.app.lib.prefs.Preference
             android:key="aloudSoundDirPicker"
-            android:title="@string/aloud_pack_dir"
+            android:title="@string/aloud_sound_dir"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="aloudBgmDirPicker"
+            android:title="@string/aloud_bgm_dir"
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference

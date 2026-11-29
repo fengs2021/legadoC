@@ -75,6 +75,8 @@ class AloudSoundEngine(
             // 首次切到公共目录时把旧的私有目录文件搬过去，避免重复下载
             runCatching { AloudSoundPaths.migrateFromPrivate() }
                 .onFailure { AppLog.put("音效目录迁移失败", it) }
+            runCatching { BgmLibrary.entries() }
+                .onFailure { AppLog.put("音乐库扫描失败", it) }
             runCatching { SoundPackManager.warmUpIndex() }
                 .onFailure { AppLog.put("音效名索引构建失败", it) }
             runCatching { localMatcher.build() }
@@ -146,20 +148,10 @@ class AloudSoundEngine(
         }
     }
 
-    private fun downloadedBgmNames(): List<String> {
-        val pack = SoundPackManager.pack("bgm") ?: return emptyList()
-        return pack.files
-            .filter { SoundPackManager.localFile(pack, it).isFile }
-            .map { it.substringAfterLast('/').substringBeforeLast('.') }
-    }
+    /** 配乐候选来自用户的音乐目录（BgmLibrary），不再依赖下载包。 */
+    private fun downloadedBgmNames(): List<String> = BgmLibrary.names()
 
-    private fun downloadedBgmFiles(): List<File> {
-        val pack = SoundPackManager.pack("bgm") ?: return emptyList()
-        return pack.files.mapNotNull { relative ->
-            val file = SoundPackManager.localFile(pack, relative)
-            if (file.isFile && file.length() > 0) file else null
-        }
-    }
+    private fun downloadedBgmFiles(): List<File> = BgmLibrary.entries().map { it.file }
 
     private fun applyTimeline() {
         val current = timeline ?: return
@@ -182,7 +174,7 @@ class AloudSoundEngine(
             return
         }
         val aiTrack = timeline?.bgmName?.takeIf { it.isNotBlank() }
-            ?.let { name -> SoundPackManager.findByName(name) }
+            ?.let { name -> BgmLibrary.findByName(name) ?: SoundPackManager.findByName(name) }
         if (aiTrack != null) {
             bgm.setTracks(
                 newTracks = listOf(

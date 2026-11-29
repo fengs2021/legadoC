@@ -2953,4 +2953,12 @@
     <string name="sound_rule_field_regex">Match as regex</string>
     <string name="sound_rule_pattern_required">Pattern cannot be empty</string>
     <string name="sound_rule_saved">Saved</string>
+    <string name="sound_rule_preview_none">This rule produces no sound (no (xx音效) marker in replacement): %1$s</string>
+    <string name="sound_rule_preview_playing">Preview %1$s: %2$s</string>
+    <string name="aloud_sound_dir">Sound folder</string>
+    <string name="aloud_sound_dir_summary">Current: %1$s (%2$d sound files)</string>
+    <string name="aloud_bgm_dir">Music folder</string>
+    <string name="aloud_bgm_dir_summary">Current: %1$s (%2$d tracks) · name like theme_scene_mood_001.mp3</string>
+    <string name="aloud_bgm_dir_empty">Current: %1$s (no music yet) · name like theme_scene_mood_001.mp3</string>
+    <string name="aloud_bgm_dir_switched">Music folder set: %1$s</string>
 </resources>

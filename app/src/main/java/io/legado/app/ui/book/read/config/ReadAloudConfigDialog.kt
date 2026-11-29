@@ -27,6 +27,7 @@ import io.legado.app.lib.dialogs.showIntegerInputDialog
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 import io.legado.app.help.sound.AloudSoundPaths
+import io.legado.app.help.sound.BgmLibrary
 import io.legado.app.ui.file.HandleFileContract
 import android.media.MediaPlayer
 import io.legado.app.help.sound.SoundPackManager
@@ -103,6 +104,7 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             initSoundValueEntries()
             initSoundDirEntry()
             initSoundPreviewEntries()
+            initBgmDirEntry()
             upSpeakEngineSummary()
             initPhoneCallPausePreference()
             initFloatOnDesktopPreference()
@@ -159,16 +161,90 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
          * 试听：直接从已下载素材里随机放一首/一个，用来判定「音频输出通道是否正常」。
          * 如果试听能听到声音，说明通道没问题，问题只可能出在音量或触发时机上。
          */
+        /** 音乐文件夹：与音效目录分开选，扫描其中的音频作为配乐库。 */
+        private fun initBgmDirEntry() {
+            val preference = findPreference<Preference>("aloudBgmDirPicker") ?: return
+            refreshBgmSummary(preference)
+            preference.setOnPreferenceClickListener {
+                bgmDirSelect.launch {
+                    mode = HandleFileContract.DIR_SYS
+                    title = getString(R.string.aloud_bgm_dir)
+                }
+                true
+            }
+        }
+
+        private val bgmDirSelect = registerForActivityResult(HandleFileContract()) { result ->
+            val uri = result.uri ?: return@registerForActivityResult
+            runCatching {
+                requireContext().contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            AppConfig.aloudBgmTreeUri = uri.toString()
+            AppConfig.aloudBgmDirPath = AloudSoundPaths.bgmTreePath()?.absolutePath.orEmpty()
+            AloudSoundPaths.invalidateBgm()
+            BgmLibrary.refresh()
+            findPreference<Preference>("aloudBgmDirPicker")?.let { refreshBgmSummary(it) }
+            toastOnUi(
+                getString(
+                    R.string.aloud_bgm_dir_switched,
+                    AppConfig.aloudBgmDirPath.ifBlank { uri.toString() }
+                )
+            )
+        }
+
+        private fun refreshBgmSummary(preference: Preference) {
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val root = AloudSoundPaths.bgmRoot()
+                val count = runCatching { BgmLibrary.entries().size }.getOrDefault(0)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    preference.summary = getString(
+                        if (count > 0) R.string.aloud_bgm_dir_summary
+                        else R.string.aloud_bgm_dir_empty,
+                        root.absolutePath,
+                        count
+                    )
+                }
+            }
+        }
         private fun initSoundPreviewEntries() {
             val bgm = findPreference<Preference>("aloudSoundPreviewBgm")
             bgm?.setOnPreferenceClickListener {
-                previewPackAudio(packId = "bgm", label = getString(R.string.aloud_preview_bgm))
+                previewBgmFromLibrary()
                 true
             }
             val effect = findPreference<Preference>("aloudSoundPreviewEffect")
             effect?.setOnPreferenceClickListener {
                 previewPackAudio(packId = "fx_drama", label = getString(R.string.aloud_preview_effect))
                 true
+            }
+        }
+
+        /** 试听音乐目录里随机一首。 */
+        private fun previewBgmFromLibrary() {
+            releasePreviewPlayer()
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val file = BgmLibrary.entries().randomOrNull()?.file
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (file == null) {
+                        toastOnUi(getString(R.string.aloud_preview_no_files, getString(R.string.aloud_preview_bgm)))
+                        return@withContext
+                    }
+                    runCatching {
+                        previewPlayer = MediaPlayer().apply {
+                            setDataSource(file.absolutePath)
+                            prepare()
+                            start()
+                            setOnCompletionListener { releasePreviewPlayer() }
+                        }
+                        toastOnUi(getString(R.string.aloud_preview_playing, file.name))
+                    }.onFailure {
+                        toastOnUi(getString(R.string.aloud_preview_failed, it.localizedMessage ?: ""))
+                    }
+                }
             }
         }
 
@@ -263,8 +339,20 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         private fun refreshDirSummary(preference: Preference) {
             lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 val status = AloudSoundPaths.status()
+                val count = runCatching {
+                    SoundPackManager.packs().sumOf { pack ->
+                        pack.files.count { rel ->
+                            val f = SoundPackManager.localFile(pack, rel)
+                            f.isFile && f.length() > 0
+                        }
+                    }
+                }.getOrDefault(0)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    refreshDirSummary(preference, status)
+                    preference.summary = getString(
+                        R.string.aloud_sound_dir_summary,
+                        status.path,
+                        count
+                    )
                 }
             }
         }

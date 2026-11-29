@@ -291,8 +291,8 @@ object AiSoundTimelineHelper {
         prompt: Prompts
     ): List<BgmCue> {
         val builder = StringBuilder()
-        builder.append("【音乐库】\n")
-        builder.append(bgmNames.joinToString("\n"))
+        builder.append("【音乐库】（格式：文件名  [题材/场景/情绪]）\n")
+        builder.append(BgmLibrary.promptCandidates().joinToString("\n"))
         builder.append("\n\n【分段正文】\n")
         segments.forEachIndexed { index, text ->
             builder.append("第").append(index + 1).append("段\n")

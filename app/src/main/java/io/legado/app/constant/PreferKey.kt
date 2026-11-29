@@ -519,6 +519,8 @@ object PreferKey {
     const val aloudSoundPromptBgmSegments = "aloudSoundPromptBgmSegments"
     const val aloudSoundRootDir = "aloudSoundRootDir"
     const val aloudSoundTreeUri = "aloudSoundTreeUri"
+    const val aloudBgmTreeUri = "aloudBgmTreeUri"
+    const val aloudBgmDirPath = "aloudBgmDirPath"
 
     const val showReadTitleAddition = "showReadTitleAddition"
     const val readBarStyleFollowPage = "readBarStyleFollowPage"

@@ -404,23 +404,53 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
         ) SoundRuleSource.LINK else SoundRuleSource.BASIC
     }
 
-    /** 试听：按规则名到已下载素材里找文件播一次。 */
+    /**
+     * 试听这条规则会发出什么声音。
+     *
+     * 不能拿规则名去找文件：衔接类规则叫「🎯📖① 章节转场(衔接标题)」，
+     * 真正的音效名藏在替换式里的 `(衔接标题音效)` 标记，或者要跑一遍规则才出现。
+     * 依次尝试：替换式里的标记 → 用示例文本跑一遍规则取第一个 cue → 最后才退回规则名。
+     */
     private fun previewEffect(rule: SoundRule) {
         releasePreview()
         lifecycleScope.launch(Dispatchers.IO) {
-            val file = SoundPackManager.findByName(rule.name)
+            val markerName = Regex("\\(([^()（）\\r\\n]{1,24}?)音效\\)")
+                .find(rule.replacement)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.trim()
+            var file = markerName?.let { SoundPackManager.findByName(it) }
+            var resolvedName = markerName
+            if (file == null) {
+                val sample = rule.sampleText?.takeIf { it.isNotBlank() }
+                    ?: rule.name
+                val cueName = runCatching {
+                    SoundRuleEngine.apply(sample, listOf(rule))
+                }.getOrNull()?.cues?.firstOrNull()?.effectName
+                if (!cueName.isNullOrBlank()) {
+                    resolvedName = cueName
+                    file = SoundPackManager.findByName(cueName)
+                }
+            }
+            if (file == null) {
+                file = SoundPackManager.findByName(rule.name)
+                if (file != null) resolvedName = rule.name
+            }
+            val target = file
+            val name = resolvedName
             withContext(Dispatchers.Main) {
-                if (file == null) {
-                    toastOnUi(getString(R.string.sound_rule_preview_missing, rule.name))
+                if (target == null) {
+                    toastOnUi(getString(R.string.sound_rule_preview_none, rule.name))
                     return@withContext
                 }
                 runCatching {
                     previewPlayer = MediaPlayer().apply {
-                        setDataSource(file.absolutePath)
+                        setDataSource(target.absolutePath)
                         prepare()
                         start()
                         setOnCompletionListener { releasePreview() }
                     }
+                    toastOnUi(getString(R.string.sound_rule_preview_playing, name ?: "", target.name))
                 }.onFailure {
                     toastOnUi(getString(R.string.sound_rule_preview_failed, it.localizedMessage ?: ""))
                 }
