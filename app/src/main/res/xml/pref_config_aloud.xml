@@ -85,7 +85,7 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SeekBarPreference
-            android:defaultValue="30"
+            android:defaultValue="45"
             android:key="aloudBgmVolume"
             android:summary="@string/aloud_bgm_volume_summary_plain"
             android:title="@string/aloud_bgm_volume"
@@ -94,7 +94,7 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SeekBarPreference
-            android:defaultValue="35"
+            android:defaultValue="60"
             android:key="aloudBgmDuckRatio"
             android:summary="@string/aloud_bgm_duck_summary_plain"
             android:title="@string/aloud_bgm_duck"

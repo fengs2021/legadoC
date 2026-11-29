@@ -6,6 +6,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import io.legado.app.constant.AppLog
+import io.legado.app.help.tts.ReadAloudDebugLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,6 +45,13 @@ class BgmPlayer(private val context: Context) {
             volume = 0f
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) {
+                        ReadAloudDebugLog.add(
+                            TAG,
+                            "就绪：playing=" + isPlaying + " volume=" + String.format("%.2f", volume) +
+                                " 曲目=" + (tracks.getOrNull(trackIndex)?.name ?: "-")
+                        )
+                    }
                     if (playbackState == Player.STATE_ENDED && started) {
                         playNext()
                     }
@@ -51,6 +59,7 @@ class BgmPlayer(private val context: Context) {
 
                 override fun onPlayerError(error: PlaybackException) {
                     AppLog.put("背景音乐播放失败：" + error.errorCodeName, error)
+                    ReadAloudDebugLog.add(TAG, "播放失败：" + error.errorCodeName + " " + error.localizedMessage)
                     if (started) playNext()
                 }
             })
@@ -159,6 +168,11 @@ class BgmPlayer(private val context: Context) {
             exo.repeatMode = if (track.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             exo.prepare()
             exo.play()
+            ReadAloudDebugLog.add(
+                TAG,
+                "起播：" + track.name + " 基准音量=" + String.format("%.2f", baseVolume) +
+                    " 压低=" + ducked + " 曲目音量=" + String.format("%.2f", track.volume)
+            )
             if (immediate) {
                 applyTargetVolume(animated = false)
             } else {
@@ -181,7 +195,9 @@ class BgmPlayer(private val context: Context) {
 
     private fun applyTargetVolume(animated: Boolean) {
         val trackVolume = tracks.getOrNull(trackIndex)?.volume?.coerceIn(0f, 1f) ?: 1f
-        val target = (baseVolume * trackVolume * if (ducked) duckRatio else 1f).coerceIn(0f, 1f)
+        // 压低有下限：最多压到基准的一半，避免「语音间几乎听不见音乐」
+        val duckedFactor = if (ducked) maxOf(duckRatio, MIN_DUCK_FACTOR) else 1f
+        val target = (baseVolume * trackVolume * duckedFactor).coerceIn(0f, 1f)
         if (animated) {
             fadeTo(target, FADE_MS)
         } else {
@@ -219,6 +235,8 @@ class BgmPlayer(private val context: Context) {
     }
 
     private companion object {
+        const val TAG = "配乐"
+        const val MIN_DUCK_FACTOR = 0.5f
         const val FADE_MS = 600L
         const val FADE_OUT_MS = 800L
         const val FADE_STEP_MS = 40L

@@ -18,6 +18,9 @@ class SoundEffectPlayer {
 
     private val soundIds = HashMap<String, Int>()      // ruleId -> soundId
     private val adhocIds = HashMap<String, Int>()      // 文件路径 -> soundId（AI 时间线用）
+    private val adhocReady = HashSet<String>()         // 已加载完成、可立即播放的路径
+    private val adhocLoading = HashMap<Int, String>()  // sampleId -> 路径（加载中）
+    private val pendingPlay = HashMap<String, Float>() // 路径 -> 待播音量（加载完成后补播）
     private val pending = HashMap<Int, String>()       // sampleId -> ruleId
     private val loadedPaths = HashMap<String, String>() // ruleId -> filePath
     private val lastPlayAt = HashMap<String, Long>()   // ruleId -> 上次触发时间
@@ -40,8 +43,18 @@ class SoundEffectPlayer {
                     val ruleId = synchronized(pending) { pending.remove(sampleId) }
                     if (status == 0 && ruleId != null) {
                         soundIds[ruleId] = sampleId
-                    } else if (status != 0) {
-                        AppLog.put("音效加载失败(status=$status)：$ruleId")
+                    } else if (status != 0 && ruleId != null) {
+                        AppLog.put("音效加载失败(status=" + status + ")：" + ruleId)
+                    }
+                    // AI 时间线/本地匹配用的临时音效：加载完成后立即补播，
+                    // 否则首次命中的音效永远不响（SoundPool.load 是异步的）
+                    val path = adhocLoading.remove(sampleId)
+                    if (status == 0 && path != null) {
+                        adhocReady.add(path)
+                        val volume = pendingPlay.remove(path)
+                        if (volume != null) {
+                            runCatching { soundPool.play(sampleId, volume, volume, 1, 0, 1f) }
+                        }
                     }
                 }
             }
@@ -81,9 +94,11 @@ class SoundEffectPlayer {
             val path = file.absolutePath
             if (adhocIds.containsKey(path) || !file.isFile) return@forEach
             runCatching {
-                adhocIds[path] = soundPool.load(path, 1)
+                val sampleId = soundPool.load(path, 1)
+                adhocIds[path] = sampleId
+                adhocLoading[sampleId] = path
             }.onFailure {
-                AppLog.put("音效预加载失败：$path", it)
+                AppLog.put("音效预加载失败：" + path, it)
             }
         }
     }
@@ -93,19 +108,22 @@ class SoundEffectPlayer {
         val v = volume.coerceIn(0f, 1f)
         if (v <= 0f) return
         val path = file.absolutePath
+        if (!file.isFile) return
         val existing = adhocIds[path]
+        if (existing != null && path in adhocReady) {
+            runCatching {
+                soundPool.play(existing, v, v, 1, 0, 1f)
+            }.onFailure { AppLog.put("音效播放失败：" + path, it) }
+            return
+        }
+        // 还没加载完：登记待播，等 onLoadComplete 补播；同时确保已经在加载
+        pendingPlay[path] = v
         if (existing == null) {
-            if (!file.isFile) return
             runCatching {
                 val sampleId = soundPool.load(path, 1)
                 adhocIds[path] = sampleId
-            }.onFailure { AppLog.put("音效加载失败：$path", it) }
-            return
-        }
-        runCatching {
-            soundPool.play(existing, v, v, 1, 0, 1f)
-        }.onFailure {
-            AppLog.put("音效播放失败：$path", it)
+                adhocLoading[sampleId] = path
+            }.onFailure { AppLog.put("音效加载失败：" + path, it) }
         }
     }
 
@@ -173,6 +191,9 @@ class SoundEffectPlayer {
     fun release() {
         runCatching { soundPool.release() }
         adhocIds.clear()
+        adhocReady.clear()
+        adhocLoading.clear()
+        pendingPlay.clear()
         soundIds.clear()
         synchronized(pending) { pending.clear() }
         loadedPaths.clear()

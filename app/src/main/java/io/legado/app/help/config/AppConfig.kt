@@ -1636,12 +1636,12 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
 
     /** 背景音乐音量百分比（0..100），实际再乘曲目自身音量。 */
     var aloudBgmVolume: Int
-        get() = appCtx.getPrefInt(PreferKey.aloudBgmVolume, 30).coerceIn(0, 100)
+        get() = appCtx.getPrefInt(PreferKey.aloudBgmVolume, 45).coerceIn(0, 100)
         set(value) = appCtx.putPrefInt(PreferKey.aloudBgmVolume, value.coerceIn(0, 100))
 
     /** 朗读语音进行时把音乐压低的倍率百分比（0..100）。 */
     var aloudBgmDuckRatio: Int
-        get() = appCtx.getPrefInt(PreferKey.aloudBgmDuckRatio, 35).coerceIn(0, 100)
+        get() = appCtx.getPrefInt(PreferKey.aloudBgmDuckRatio, 60).coerceIn(0, 100)
         set(value) = appCtx.putPrefInt(PreferKey.aloudBgmDuckRatio, value.coerceIn(0, 100))
 
     /** 朗读时按规则触发音效；默认关闭。 */
