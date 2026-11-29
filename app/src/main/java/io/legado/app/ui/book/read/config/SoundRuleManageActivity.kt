@@ -1,11 +1,19 @@
 package io.legado.app.ui.book.read.config
 
+import android.content.Intent
+import android.media.MediaPlayer
 import android.os.Bundle
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SearchView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -13,24 +21,28 @@ import io.legado.app.R
 import io.legado.app.base.BaseActivity
 import io.legado.app.databinding.ActivitySoundRuleManageBinding
 import io.legado.app.databinding.ItemSoundRuleBinding
+import io.legado.app.help.sound.SoundPackManager
 import io.legado.app.help.sound.SoundRule
 import io.legado.app.help.sound.SoundRuleEngine
 import io.legado.app.help.sound.SoundRuleGroup
 import io.legado.app.help.sound.SoundRuleSource
 import io.legado.app.help.sound.SoundRuleStore
+import io.legado.app.lib.theme.UiCorner
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.lib.theme.secondaryTextColor
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 音效规则管理：与 Z 阅读同构的一页。
- *
- * 四个分类（全部 / 普通 / 衔接 / AI）分别对应不同的规则来源；
- * 每个分组可整体启停，单条规则也能单独开关，改的是 user 目录下的状态文件，
- * 规则正文始终来自内置 assets，不占用户空间。
+ * 音效规则管理，界面与 Z 阅读同构：
+ * 顶部搜索 + 新增 + 溢出菜单；四个分类 tab；分组可折叠并整组启停；
+ * 规则行给「勾选 / 名称 / 试听 / 启停开关 / 编辑 / 更多」六个落点；
+ * 底部是批量全选、反选、删除。
  */
 class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
 
@@ -41,6 +53,7 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
     private var adapter: RuleAdapter? = null
     private val collapsed = HashSet<Long>()
     private val selected = HashSet<Long>()
+    private var previewPlayer: MediaPlayer? = null
 
     private val tabs = listOf(
         R.string.sound_rule_tab_all to null,
@@ -48,6 +61,39 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
         R.string.sound_rule_tab_link to SoundRuleSource.LINK,
         R.string.sound_rule_tab_ai to SoundRuleSource.AI
     )
+
+    private val importLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            uri ?: return@registerForActivityResult
+            lifecycleScope.launch {
+                val count = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val text = contentResolver.openInputStream(uri)
+                            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        SoundRuleStore.importJson(text)
+                    }.getOrDefault(0)
+                }
+                toastOnUi(getString(R.string.sound_rule_imported, count))
+                refresh()
+            }
+        }
+
+    private val exportLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            uri ?: return@registerForActivityResult
+            lifecycleScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openOutputStream(uri)
+                            ?.bufferedWriter()?.use { it.write(SoundRuleStore.exportJson()) }
+                        true
+                    }.getOrDefault(false)
+                }
+                toastOnUi(
+                    if (ok) R.string.sound_rule_exported else R.string.sound_rule_export_failed
+                )
+            }
+        }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         binding.searchView.queryHint = getString(R.string.sound_rule_search_hint)
@@ -59,21 +105,24 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
                 return true
             }
         })
+        binding.tvAdd.setOnClickListener { editRule(null) }
+        binding.tvMore.setOnClickListener { showTopMenu() }
+        binding.tvBottomMore.setOnClickListener { showTopMenu() }
         buildTabs()
         binding.rvRules.layoutManager = LinearLayoutManager(this)
         adapter = RuleAdapter().also { binding.rvRules.adapter = it }
         binding.cbAll.setOnClickListener {
             val all = visibleRules()
-            if (selected.size >= all.size && all.isNotEmpty()) selected.clear()
-            else {
+            if (all.isNotEmpty() && selected.size >= all.size) {
+                selected.clear()
+            } else {
                 selected.clear()
                 all.forEach { selected.add(it.id) }
             }
             refresh()
         }
         binding.btnInvert.setOnClickListener {
-            val all = visibleRules()
-            all.forEach { rule ->
+            visibleRules().forEach { rule ->
                 if (!selected.remove(rule.id)) selected.add(rule.id)
             }
             refresh()
@@ -83,12 +132,13 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
                 toastOnUi(R.string.sound_rule_none_selected)
                 return@setOnClickListener
             }
-            androidx.appcompat.app.AlertDialog.Builder(this)
+            AlertDialog.Builder(this)
                 .setTitle(R.string.sound_rule_delete)
                 .setMessage(getString(R.string.sound_rule_delete_confirm, selected.size))
                 .setPositiveButton(R.string.ok) { _, _ ->
-                    SoundRuleStore.deleteRules(selected.toList())
+                    selected.forEach { id -> SoundRuleStore.deleteRule(id) }
                     selected.clear()
+                    SoundRuleEngine.invalidate()
                     refresh()
                     toastOnUi(R.string.sound_rule_deleted)
                 }
@@ -98,6 +148,52 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
         refresh()
     }
 
+    override fun onDestroy() {
+        releasePreview()
+        super.onDestroy()
+    }
+
+    private fun showTopMenu() {
+        val options = arrayOf(
+            getString(R.string.sound_rule_new),
+            getString(R.string.sound_rule_import),
+            getString(R.string.sound_rule_export),
+            getString(R.string.sound_rule_download),
+            getString(R.string.sound_rule_expand_all),
+            getString(R.string.sound_rule_collapse_all),
+            getString(R.string.sound_rule_restore_deleted)
+        )
+        AlertDialog.Builder(this)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> editRule(null)
+                    1 -> importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    2 -> exportLauncher.launch("sound_rules_export.json")
+                    3 -> startActivity(
+                        Intent(this, io.legado.app.ui.config.ConfigActivity::class.java).apply {
+                            putExtra("configTag", io.legado.app.ui.config.ConfigTag.ALOUD_CONFIG)
+                        }
+                    )
+                    4 -> {
+                        collapsed.clear(); refresh()
+                    }
+                    5 -> {
+                        SoundRuleStore.groups(SoundRuleSource.BASIC).forEach { collapsed.add(it.id) }
+                        SoundRuleStore.groups(SoundRuleSource.LINK).forEach { collapsed.add(it.id) }
+                        refresh()
+                    }
+                    else -> {
+                        SoundRuleStore.restoreDeleted()
+                        SoundRuleEngine.invalidate()
+                        refresh()
+                        toastOnUi(R.string.sound_rule_restored)
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun buildTabs() {
         binding.llTabs.removeAllViews()
         tabs.forEachIndexed { index, (textRes, _) ->
@@ -105,7 +201,19 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
                 text = getString(textRes)
                 textSize = 13f
                 setPadding(14.dpToPx(), 7.dpToPx(), 14.dpToPx(), 7.dpToPx())
-                setTextColor(if (index == tabIndex) accentColor else primaryTextColor)
+                if (index == tabIndex) {
+                    setTextColor(android.graphics.Color.WHITE)
+                    background = UiCorner.dialogActionSelector(
+                        accentColor, accentColor, UiCorner.actionRadius(this@SoundRuleManageActivity)
+                    )
+                } else {
+                    setTextColor(primaryTextColor)
+                    background = UiCorner.dialogActionSelector(
+                        android.graphics.Color.TRANSPARENT,
+                        accentColor,
+                        UiCorner.actionRadius(this@SoundRuleManageActivity)
+                    )
+                }
                 setOnClickListener {
                     tabIndex = index
                     selected.clear()
@@ -121,14 +229,16 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
         }
     }
 
-    /** 当前 tab 下可见且可勾选的规则（AI tab 无规则行）。 */
     private fun visibleRules(): List<SoundRule> {
-        val source = tabs[tabIndex].second ?: return buildList {
-            addAll(SoundRuleStore.groups(SoundRuleSource.LINK).flatMap { it.rules });
-            addAll(SoundRuleStore.groups(SoundRuleSource.BASIC).flatMap { it.rules })
-        }.filter { matches(it) }
+        val source = tabs[tabIndex].second
         if (source == SoundRuleSource.AI) return emptyList()
-        return SoundRuleStore.groups(source).flatMap { it.rules }.filter { matches(it) }
+        val sources = if (source == null) {
+            listOf(SoundRuleSource.LINK, SoundRuleSource.BASIC)
+        } else {
+            listOf(source)
+        }
+        return sources.flatMap { src -> SoundRuleStore.groups(src).flatMap { it.rules } }
+            .filter { matches(it) }
     }
 
     private fun matches(rule: SoundRule): Boolean {
@@ -172,7 +282,6 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
         val total = visibleRules().size
         binding.tvSelected.text = getString(R.string.sound_rule_selected, selected.size, total)
         binding.cbAll.isChecked = total > 0 && selected.size >= total
-        binding.rvRules.scrollToPosition(0)
     }
 
     private sealed class RuleItem {
@@ -204,10 +313,10 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val binding = ItemSoundRuleBinding.inflate(
+            val itemBinding = ItemSoundRuleBinding.inflate(
                 LayoutInflater.from(parent.context), parent, false
             )
-            return Holder(binding)
+            return Holder(itemBinding)
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -254,13 +363,24 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
                 item.tvRulePattern.text = if (rule.isRegex) rule.pattern else "[文本] " + rule.pattern
                 item.tvRulePattern.setTextColor(secondaryTextColor)
                 item.cbRule.setOnCheckedChangeListener(null)
-                item.cbRule.isChecked = SoundRuleStore.isRuleEnabled(
-                    currentSourceFor(rule), rule
-                )
+                item.cbRule.isChecked = rule.id in selected
                 item.cbRule.setOnCheckedChangeListener { _, checked ->
+                    if (checked) selected.add(rule.id) else selected.remove(rule.id)
+                    val total = visibleRules().size
+                    binding.tvSelected.text =
+                        getString(R.string.sound_rule_selected, selected.size, total)
+                    binding.cbAll.isChecked = total > 0 && selected.size >= total
+                }
+                item.swRule.setOnCheckedChangeListener(null)
+                item.swRule.isChecked = SoundRuleStore.isRuleEnabled(currentSourceFor(rule), rule)
+                item.swRule.setOnCheckedChangeListener { _, checked ->
                     SoundRuleStore.setRuleEnabled(rule.id, checked)
                     SoundRuleEngine.invalidate()
                 }
+                item.tvPreview.setOnClickListener { previewEffect(rule) }
+                item.tvEdit.setOnClickListener { editRule(rule) }
+                item.tvRuleMore.setOnClickListener { showRuleMenu(rule) }
+                item.llRule.setOnClickListener { editRule(rule) }
             }
 
             private fun bindAi(model: RuleItem.AiRow) {
@@ -284,13 +404,78 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
         ) SoundRuleSource.LINK else SoundRuleSource.BASIC
     }
 
+    /** 试听：按规则名到已下载素材里找文件播一次。 */
+    private fun previewEffect(rule: SoundRule) {
+        releasePreview()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val file = SoundPackManager.findByName(rule.name)
+            withContext(Dispatchers.Main) {
+                if (file == null) {
+                    toastOnUi(getString(R.string.sound_rule_preview_missing, rule.name))
+                    return@withContext
+                }
+                runCatching {
+                    previewPlayer = MediaPlayer().apply {
+                        setDataSource(file.absolutePath)
+                        prepare()
+                        start()
+                        setOnCompletionListener { releasePreview() }
+                    }
+                }.onFailure {
+                    toastOnUi(getString(R.string.sound_rule_preview_failed, it.localizedMessage ?: ""))
+                }
+            }
+        }
+    }
+
+    private fun releasePreview() {
+        runCatching {
+            previewPlayer?.let { player ->
+                if (player.isPlaying) player.stop()
+                player.release()
+            }
+        }
+        previewPlayer = null
+    }
+
+    private fun showRuleMenu(rule: SoundRule) {
+        val options = arrayOf(
+            getString(R.string.sound_rule_edit),
+            getString(R.string.sound_rule_duplicate),
+            getString(R.string.sound_rule_preview),
+            getString(R.string.sound_rule_delete)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(rule.name)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> editRule(rule)
+                    1 -> {
+                        SoundRuleStore.saveCustomRule(
+                            rule.copy(id = 0L, name = rule.name + "（副本）")
+                        )
+                        SoundRuleEngine.invalidate()
+                        refresh()
+                    }
+                    2 -> previewEffect(rule)
+                    else -> {
+                        SoundRuleStore.deleteRule(rule.id)
+                        SoundRuleEngine.invalidate()
+                        refresh()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun showGroupMenu(model: RuleItem.GroupRow) {
         val options = arrayOf(
             getString(R.string.sound_rule_group_enable_all),
             getString(R.string.sound_rule_group_disable_all),
             getString(R.string.sound_rule_group_delete_all)
         )
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        AlertDialog.Builder(this)
             .setTitle(getString(R.string.sound_rule_group_menu, model.group.displayName))
             .setItems(options) { _, which ->
                 when (which) {
@@ -303,11 +488,88 @@ class SoundRuleManageActivity : BaseActivity<ActivitySoundRuleManageBinding>() {
                         model.group.rules.forEach { SoundRuleStore.setRuleEnabled(it.id, false) }
                     }
                     else -> {
-                        SoundRuleStore.deleteRules(model.group.rules.map { it.id })
+                        model.group.rules.forEach { SoundRuleStore.deleteRule(it.id) }
                     }
                 }
                 SoundRuleEngine.invalidate()
                 refresh()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * 新增或编辑规则。自定义规则直接改自身；内置规则改动写进覆盖表，不改内置正文。
+     */
+    private fun editRule(source: SoundRule?) {
+        val padding = 16.dpToPx()
+        val nameInput = EditText(this).apply {
+            setText(source?.name.orEmpty())
+            hint = getString(R.string.sound_rule_field_name)
+            setSingleLine(true)
+            setTextColor(primaryTextColor)
+        }
+        val patternInput = EditText(this).apply {
+            setText(source?.pattern.orEmpty())
+            hint = getString(R.string.sound_rule_field_pattern)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            setTextColor(primaryTextColor)
+        }
+        val replacementInput = EditText(this).apply {
+            setText(source?.replacement.orEmpty())
+            hint = getString(R.string.sound_rule_field_replacement)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+            setTextColor(primaryTextColor)
+        }
+        val regexCheck = CheckBox(this).apply {
+            text = getString(R.string.sound_rule_field_regex)
+            isChecked = source?.isRegex ?: true
+        }
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padding, padding / 2, padding, 0)
+            addView(nameInput)
+            addView(patternInput, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 8.dpToPx() })
+            addView(replacementInput, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 8.dpToPx() })
+            addView(regexCheck)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(
+                if (source == null) R.string.sound_rule_new else R.string.sound_rule_edit
+            )
+            .setView(androidx.core.widget.NestedScrollView(this).apply { addView(wrapper) })
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val pattern = patternInput.text?.toString().orEmpty()
+                if (pattern.isBlank()) {
+                    toastOnUi(R.string.sound_rule_pattern_required)
+                    return@setPositiveButton
+                }
+                val edited = SoundRule(
+                    id = source?.id ?: 0L,
+                    groupId = source?.groupId ?: SoundRuleStore.CUSTOM_GROUP_ID,
+                    name = nameInput.text?.toString()?.trim().orEmpty()
+                        .ifBlank { getString(R.string.sound_rule_new) },
+                    enabled = source?.enabled ?: true,
+                    isRegex = regexCheck.isChecked,
+                    pattern = pattern,
+                    replacement = replacementInput.text?.toString().orEmpty(),
+                    order = source?.order ?: 0,
+                    sampleText = source?.sampleText
+                )
+                if (source == null || SoundRuleStore.isCustom(source)) {
+                    SoundRuleStore.saveCustomRule(edited)
+                } else {
+                    SoundRuleStore.overrideRule(edited)
+                }
+                SoundRuleEngine.invalidate()
+                refresh()
+                toastOnUi(R.string.sound_rule_saved)
             }
             .setNegativeButton(R.string.cancel, null)
             .show()

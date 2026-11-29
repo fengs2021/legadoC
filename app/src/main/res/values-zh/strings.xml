@@ -2763,4 +2763,26 @@
     <string name="sound_rule_group_delete_all">删除本组</string>
     <string name="aloud_bgm_min_segment">单首最少时长（毫秒）</string>
     <string name="aloud_bgm_min_segment_summary">没播够这么久不切下一首，默认 60000；设为 0 表示随时可切</string>
+    <string name="sound_rule_new">新增音效</string>
+    <string name="sound_rule_import">从本地文件导入</string>
+    <string name="sound_rule_export">导出当前规则文件</string>
+    <string name="sound_rule_download">下载音效和音乐</string>
+    <string name="sound_rule_expand_all">展开全部分组</string>
+    <string name="sound_rule_collapse_all">折叠全部分组</string>
+    <string name="sound_rule_restore_deleted">恢复已删除规则</string>
+    <string name="sound_rule_restored">已恢复</string>
+    <string name="sound_rule_imported">已导入 %1$d 条规则</string>
+    <string name="sound_rule_exported">已导出</string>
+    <string name="sound_rule_export_failed">导出失败</string>
+    <string name="sound_rule_edit">编辑</string>
+    <string name="sound_rule_duplicate">复制为新规则</string>
+    <string name="sound_rule_preview">试听</string>
+    <string name="sound_rule_preview_missing">找不到音效文件：%1$s</string>
+    <string name="sound_rule_preview_failed">试听失败：%1$s</string>
+    <string name="sound_rule_field_name">规则名称</string>
+    <string name="sound_rule_field_pattern">匹配式</string>
+    <string name="sound_rule_field_replacement">替换为</string>
+    <string name="sound_rule_field_regex">按正则匹配</string>
+    <string name="sound_rule_pattern_required">匹配式不能为空</string>
+    <string name="sound_rule_saved">已保存</string>
 </resources>

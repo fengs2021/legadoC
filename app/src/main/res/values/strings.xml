@@ -2931,4 +2931,26 @@
     <string name="sound_rule_group_delete_all">Delete group</string>
     <string name="aloud_bgm_min_segment">Minimum track duration (ms)</string>
     <string name="aloud_bgm_min_segment_summary">Do not switch until the track has played this long; default 60000, 0 means switch freely</string>
+    <string name="sound_rule_new">New effect</string>
+    <string name="sound_rule_import">Import from file</string>
+    <string name="sound_rule_export">Export current rules</string>
+    <string name="sound_rule_download">Download sounds and music</string>
+    <string name="sound_rule_expand_all">Expand all groups</string>
+    <string name="sound_rule_collapse_all">Collapse all groups</string>
+    <string name="sound_rule_restore_deleted">Restore deleted rules</string>
+    <string name="sound_rule_restored">Restored</string>
+    <string name="sound_rule_imported">Imported %1$d rules</string>
+    <string name="sound_rule_exported">Exported</string>
+    <string name="sound_rule_export_failed">Export failed</string>
+    <string name="sound_rule_edit">Edit</string>
+    <string name="sound_rule_duplicate">Duplicate</string>
+    <string name="sound_rule_preview">Preview</string>
+    <string name="sound_rule_preview_missing">Sound file not found: %1$s</string>
+    <string name="sound_rule_preview_failed">Preview failed: %1$s</string>
+    <string name="sound_rule_field_name">Rule name</string>
+    <string name="sound_rule_field_pattern">Pattern</string>
+    <string name="sound_rule_field_replacement">Replacement</string>
+    <string name="sound_rule_field_regex">Match as regex</string>
+    <string name="sound_rule_pattern_required">Pattern cannot be empty</string>
+    <string name="sound_rule_saved">Saved</string>
 </resources>
