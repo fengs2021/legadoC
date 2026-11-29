@@ -6,6 +6,7 @@ import io.legado.app.help.tts.ReadAloudDebugLog
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -21,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 object SoundPackManager {
 
     private const val MANIFEST_ASSET = "sound_pack_manifest.json"
-    private const val DOWNLOAD_CONCURRENCY = 4
+    private const val DOWNLOAD_CONCURRENCY = 3
     private const val TAG = "音效"
     /** 单个音效文件平均大小，仅用于估算剩余体积 */
     private const val AVERAGE_FILE_BYTES = 60_000L
@@ -157,6 +158,8 @@ object SoundPackManager {
                 failed += results.size - ok
                 // 只有真正落盘成功才计入进度，否则会出现「显示已完成、实际没文件」
                 done += ok
+                // 批次之间留一点间隔，降低被素材站限流的概率
+                delay(60)
                 progressMap[packId] = PackProgress(packId, done.coerceAtMost(pack.total), pack.total, true, failed)
             }
             // 结束以磁盘实测为准：rename 失败、权限不足等情况不会虚报完成
