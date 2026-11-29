@@ -7,7 +7,9 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import io.legado.app.constant.AppLog
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -16,18 +18,15 @@ import java.io.File
 /**
  * AI 朗读背景音乐播放器。
  *
- * 与 TTS 播放器是两个独立 [ExoPlayer] 实例，由系统混音，因此不需要把音乐与语音
- * 离线拼成一条音轨；代价是播放设备必须支持多路音频（Android 默认如此）。
- *
- * 语音段播放期间把音乐压到 [duckRatio] 倍，段间空隙恢复，避免盖住人声。
+ * **所有 ExoPlayer 访问都收敛在主线程**：媒体3 会在非主线程访问时直接抛
+ * "Player is accessed on the wrong thread"。调用方（朗读引擎、时间线回调）
+ * 可能运行在 IO 线程，因此这里每个公开方法都切到 Main，内部状态只在主线程读写。
  */
-class BgmPlayer(
-    context: Context,
-    private val scope: CoroutineScope
-) {
+class BgmPlayer(private val context: Context) {
 
-    private val player: ExoPlayer = ExoPlayer.Builder(context).build()
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private var player: ExoPlayer? = null
     private var tracks: List<BgmTrack> = emptyList()
     private var trackIndex = 0
     private var baseVolume = 1f
@@ -35,87 +34,110 @@ class BgmPlayer(
     private var ducked = false
     private var started = false
     private var fadeJob: Job? = null
+    private var released = false
 
-    init {
-        player.repeatMode = Player.REPEAT_MODE_OFF
-        player.volume = 0f
-        player.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED && started) {
-                    playNext()
+    private fun ensurePlayer(): ExoPlayer? {
+        if (released) return null
+        player?.let { return it }
+        val created = ExoPlayer.Builder(context).build().apply {
+            repeatMode = Player.REPEAT_MODE_OFF
+            volume = 0f
+            addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED && started) {
+                        playNext()
+                    }
                 }
-            }
 
-            override fun onPlayerError(error: PlaybackException) {
-                AppLog.put("背景音乐播放失败：${error.errorCodeName}", error)
-                if (started) playNext()
-            }
-        })
+                override fun onPlayerError(error: PlaybackException) {
+                    AppLog.put("背景音乐播放失败：" + error.errorCodeName, error)
+                    if (started) playNext()
+                }
+            })
+        }
+        player = created
+        return created
     }
 
-    /** 换一组曲目：保留当前播放位置，只有曲目确实变化时才重新起播。 */
     fun setTracks(newTracks: List<BgmTrack>, volume: Float, duck: Float) {
-        baseVolume = volume.coerceIn(0f, 1f)
-        duckRatio = duck.coerceIn(0f, 1f)
-        val usable = newTracks.filter { it.isUsable }
-        if (usable == tracks) {
-            applyTargetVolume(animated = false)
-            return
-        }
-        tracks = usable
-        trackIndex = 0
-        if (tracks.isEmpty()) {
-            stop()
-        } else if (started) {
-            playCurrent(immediate = true)
+        mainScope.launch {
+            baseVolume = volume.coerceIn(0f, 1f)
+            duckRatio = duck.coerceIn(0f, 1f)
+            val usable = newTracks.filter { it.isUsable }
+            if (usable == tracks) {
+                applyTargetVolume(animated = false)
+                return@launch
+            }
+            tracks = usable
+            trackIndex = 0
+            if (tracks.isEmpty()) {
+                stopInternal()
+            } else if (started) {
+                playCurrent(immediate = true)
+            }
         }
     }
 
-    /** 按章节推进选曲：章节序号对曲目数取模，保证同一章稳定落在同一首。 */
     fun startForChapter(chapterIndex: Int) {
-        if (tracks.isEmpty()) return
-        trackIndex = ((chapterIndex % tracks.size) + tracks.size) % tracks.size
-        started = true
-        playCurrent(immediate = false)
+        mainScope.launch {
+            if (tracks.isEmpty()) return@launch
+            trackIndex = ((chapterIndex % tracks.size) + tracks.size) % tracks.size
+            started = true
+            playCurrent(immediate = false)
+        }
     }
 
     fun pause() {
-        if (!started) return
-        fadeTo(0f, FADE_OUT_MS) { player.pause() }
-    }
-
-    fun resume() {
-        if (!started || tracks.isEmpty()) return
-        if (player.playbackState == Player.STATE_IDLE) {
-            playCurrent(immediate = false)
-        } else {
-            player.play()
-            applyTargetVolume(animated = true)
+        mainScope.launch {
+            if (!started) return@launch
+            fadeTo(0f, FADE_OUT_MS) { ensurePlayer()?.pause() }
         }
     }
 
-    /** 进入/离开语音段：只改目标音量，不打断音乐本身。 */
+    fun resume() {
+        mainScope.launch {
+            if (!started || tracks.isEmpty()) return@launch
+            val exo = ensurePlayer() ?: return@launch
+            if (exo.playbackState == Player.STATE_IDLE) {
+                playCurrent(immediate = false)
+            } else {
+                exo.play()
+                applyTargetVolume(animated = true)
+            }
+        }
+    }
+
     fun setDucked(ducked: Boolean) {
-        if (this.ducked == ducked) return
-        this.ducked = ducked
-        if (started) applyTargetVolume(animated = true)
+        mainScope.launch {
+            if (this@BgmPlayer.ducked == ducked) return@launch
+            this@BgmPlayer.ducked = ducked
+            if (started) applyTargetVolume(animated = true)
+        }
     }
 
     fun stop() {
+        mainScope.launch { stopInternal() }
+    }
+
+    fun release() {
+        mainScope.launch {
+            stopInternal()
+            released = true
+            runCatching { player?.release() }
+            player = null
+            tracks = emptyList()
+        }
+    }
+
+    private fun stopInternal() {
         started = false
         fadeJob?.cancel()
         fadeJob = null
         runCatching {
-            player.pause()
-            player.clearMediaItems()
+            player?.pause()
+            player?.clearMediaItems()
+            player?.volume = 0f
         }
-        player.volume = 0f
-    }
-
-    fun release() {
-        stop()
-        runCatching { player.release() }
-        tracks = emptyList()
     }
 
     private fun playNext() {
@@ -126,24 +148,25 @@ class BgmPlayer(
 
     private fun playCurrent(immediate: Boolean) {
         val track = tracks.getOrNull(trackIndex) ?: return
+        val exo = ensurePlayer() ?: return
         val item = buildMediaItem(track) ?: run {
-            AppLog.put("背景音乐不可用：${track.name} ${track.filePath}")
+            AppLog.put("背景音乐不可用：" + track.name + " " + track.filePath)
             if (tracks.size > 1) playNext()
             return
         }
         runCatching {
-            player.setMediaItem(item)
-            player.repeatMode = if (track.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-            player.prepare()
-            player.play()
+            exo.setMediaItem(item)
+            exo.repeatMode = if (track.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            exo.prepare()
+            exo.play()
             if (immediate) {
                 applyTargetVolume(animated = false)
             } else {
-                player.volume = 0f
+                exo.volume = 0f
                 applyTargetVolume(animated = true)
             }
         }.onFailure {
-            AppLog.put("背景音乐起播失败：${track.name}", it)
+            AppLog.put("背景音乐起播失败：" + track.name, it)
             if (tracks.size > 1) playNext()
         }
     }
@@ -163,25 +186,34 @@ class BgmPlayer(
             fadeTo(target, FADE_MS)
         } else {
             fadeJob?.cancel()
-            player.volume = target
+            ensurePlayer()?.volume = target
         }
     }
 
+    /** 淡入淡出同样跑在主线程：延时步进逐步改音量。 */
     private fun fadeTo(target: Float, durationMs: Long, onDone: (() -> Unit)? = null) {
         fadeJob?.cancel()
-        val from = player.volume
+        val exo = ensurePlayer()
+        if (exo == null) {
+            onDone?.invoke()
+            return
+        }
+        val from = exo.volume
         if (from == target) {
             onDone?.invoke()
             return
         }
-        fadeJob = scope.launch {
+        fadeJob = mainScope.launch {
             val steps = (durationMs / FADE_STEP_MS).coerceAtLeast(1)
-            for (step in 1..steps.toInt()) {
+            val total = steps.toFloat()
+            var step = 1
+            while (step <= steps.toInt()) {
                 if (!isActive) return@launch
                 delay(FADE_STEP_MS)
-                player.volume = from + (target - from) * (step.toFloat() / steps.toFloat())
+                ensurePlayer()?.volume = from + (target - from) * (step.toFloat() / total)
+                step += 1
             }
-            player.volume = target
+            ensurePlayer()?.volume = target
             onDone?.invoke()
         }
     }

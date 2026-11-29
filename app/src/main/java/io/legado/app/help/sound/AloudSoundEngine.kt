@@ -25,7 +25,8 @@ class AloudSoundEngine(
     private val scope: CoroutineScope
 ) {
 
-    private val bgm = BgmPlayer(context, scope)
+    // BgmPlayer 内部自己把 ExoPlayer 访问收敛到主线程，这里不传 scope
+    private val bgm = BgmPlayer(context)
     private val soundEffect = SoundEffectPlayer()
     private val localMatcher = LocalSoundMatcher()
 
