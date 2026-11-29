@@ -18,6 +18,7 @@ import io.legado.app.help.tts.TtsSpeedPolicy
 import io.legado.app.help.sound.AloudSoundEngine
 import io.legado.app.model.ReadBook
 import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.longToastOnUi
 import splitties.init.appCtx
 import io.legado.app.plugin.TtsVoiceInfo
 import io.legado.app.service.BaseReadAloudService
@@ -76,6 +77,10 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
 
     @Volatile
     private var lastSegmentEndedAt: Long = 0L
+
+    /** 连续整段合成失败次数：达到上限才暂停，避免个别坏段落卡死整本书 */
+    @Volatile
+    private var consecutiveFailures: Int = 0
 
     @Volatile
     private var lastLoggedSpeaker: String? = null
@@ -584,8 +589,24 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
      */
     private fun playCurrentParagraph() {
         synthJob?.cancel()
-        val text = contentList.getOrNull(nowSpeak)
-        if (text.isNullOrBlank()) {
+        // 纯标点/省略号这类没有可读内容的段落直接跳过：不合成、不报错、不停朗读
+        while (true) {
+            val candidate = contentList.getOrNull(nowSpeak)
+            if (candidate == null) {
+                nextChapter()
+                return
+            }
+            if (candidate.isNotBlank() && hasSpeakableContent(candidate)) break
+            ReadAloudDebugLog.add(
+                "豆包",
+                "跳过无实义段落：段=" + nowSpeak + " 内容=" + candidate.take(16).replace("\n", " ")
+            )
+            if (!advanceParagraphSilently()) {
+                nextChapter()
+                return
+            }
+        }
+        val text = contentList.getOrNull(nowSpeak) ?: run {
             nextChapter()
             return
         }
@@ -602,30 +623,51 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
             val files = mutableListOf<File>()
             var failure: Throwable? = null
             for (chunk in chunks) {
-                val file = runCatching { synthesizeToFile(chunk.text, chunk.voiceId) }
+                var file = runCatching { synthesizeToFile(chunk.text, chunk.voiceId) }
                     .onFailure { failure = it }
                     .getOrNull()
                 if (file == null) {
                     // 极短片段（如单独一个引号/句号）会被服务端判 TTSInvalidText，
                     // 跳过它继续读后面的，不要因为一个标点中断整段朗读。
                     if (chunk.text.trim().length <= 4) continue
-                    break
+                    // 其余片段失败先重试一次，仍失败才放弃本段
+                    ReadAloudDebugLog.add("豆包", "片段合成失败重试：" + chunk.text.take(16))
+                    file = runCatching { synthesizeToFile(chunk.text, chunk.voiceId) }
+                        .onFailure { failure = it }
+                        .getOrNull()
+                    if (file == null) break
                 }
                 files += file
             }
             if (files.isEmpty()) {
                 val voiceId = chunks.firstOrNull()?.voiceId ?: DoubaoVoices.resolveVoice()
+                consecutiveFailures += 1
                 AppLog.put(
                     "豆包合成失败：${DoubaoVoices.describe(voiceId)} ${failure?.localizedMessage ?: ""}",
                     failure,
                     true
                 )
+                ReadAloudDebugLog.add(
+                    "豆包",
+                    "整段合成失败：段=" + nowSpeak +
+                        " 连续失败=" + consecutiveFailures + "/" + MAX_CONSECUTIVE_FAILURES +
+                        " 原因=" + (failure?.localizedMessage ?: "未知")
+                )
                 withContext(Dispatchers.Main) {
                     upReadAloudLoading(false)
-                    pauseReadAloud()
+                    if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+                        // 连续多段都失败，说明引擎或网络确实不可用，这时才停下来
+                        AppLog.put("连续 " + consecutiveFailures + " 段合成失败，暂停朗读", failure, true)
+                        longToastOnUi("连续多段合成失败，已暂停朗读")
+                        pauseReadAloud()
+                    } else {
+                        // 单段失败直接跳过，继续读后面的内容
+                        advanceParagraph()
+                    }
                 }
                 return@launch
             }
+            consecutiveFailures = 0
             probe("合成完成：耗时=" + (System.currentTimeMillis() - synthStart) + "ms 片段=" + files.size)
             val playChunks = chunks.take(files.size)
             withContext(Dispatchers.Main) {
@@ -669,6 +711,21 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
                 " 变更规则=" + result.appliedRules
         )
         return result.text to result.cues
+    }
+
+    /** 段内是否还有真正能读的字（汉字/字母/数字）；只有标点与空白就认为无需朗读。 */
+    private fun hasSpeakableContent(text: String): Boolean = text.any { it.isLetterOrDigit() }
+
+    /** 只推进段指针与进度，不触发播放；用于跳过无实义段落。返回是否还有下一段。 */
+    private fun advanceParagraphSilently(): Boolean {
+        val content = contentList.getOrNull(nowSpeak) ?: return false
+        readAloudNumber += content.length + 1 - paragraphStartPos
+        paragraphStartPos = 0
+        if (nowSpeak < contentList.lastIndex) {
+            nowSpeak++
+            return true
+        }
+        return false
     }
 
     private fun updateSpeakerLabelFromChunk() {
@@ -846,4 +903,9 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
     private fun md5(value: String): String =
         MessageDigest.getInstance("MD5").digest(value.toByteArray())
             .joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        /** 连续多少段整段合成失败才判定引擎不可用并暂停 */
+        const val MAX_CONSECUTIVE_FAILURES = 3
+    }
 }
