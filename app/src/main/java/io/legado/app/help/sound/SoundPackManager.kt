@@ -112,6 +112,7 @@ object SoundPackManager {
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val downloadJobs = ConcurrentHashMap<String, Job>()
     private val progressMap = ConcurrentHashMap<String, PackProgress>()
+    private val failureLogged = java.util.concurrent.atomic.AtomicInteger(0)
 
     data class PackProgress(
         val packId: String,
@@ -152,15 +153,22 @@ object SoundPackManager {
                 val results = batch.map { relative ->
                     async { downloadOne(pack, relative) }
                 }.awaitAll()
-                failed += results.count { !it }
-                done += batch.size
+                val ok = results.count { it }
+                failed += results.size - ok
+                // 只有真正落盘成功才计入进度，否则会出现「显示已完成、实际没文件」
+                done += ok
                 progressMap[packId] = PackProgress(packId, done.coerceAtMost(pack.total), pack.total, true, failed)
             }
-            progressMap[packId] = PackProgress(packId, done.coerceAtMost(pack.total), pack.total, false, failed)
+            // 结束以磁盘实测为准：rename 失败、权限不足等情况不会虚报完成
+            val actual = pack.files.count { relative ->
+                val file = localFile(pack, relative)
+                file.isFile && file.length() > 0
+            }
+            progressMap[packId] = PackProgress(packId, actual, pack.total, false, failed)
             ReadAloudDebugLog.add(
                 TAG,
-                "下载完成：" + pack.name + " 成功 " + (pack.total - failed) + " / " + pack.total +
-                    (if (failed > 0) "，失败 " + failed + " 个，可再次点击补下" else "")
+                "下载结束：" + pack.name + " 磁盘实测 " + actual + " / " + pack.total +
+                    (if (failed > 0) "，本次失败 " + failed + " 个（多为网络或写权限问题），可再次点击补下" else "")
             )
         }
     }
@@ -183,13 +191,22 @@ object SoundPackManager {
     private fun downloadOne(pack: Pack, relative: String): Boolean {
         val target = localFile(pack, relative)
         if (target.isFile && target.length() > 0) return true
+        // 偶发网络抖动重试一次，仍失败才计入失败
+        if (attemptDownload(pack, relative, target)) return true
+        return attemptDownload(pack, relative, target)
+    }
+
+    private fun attemptDownload(pack: Pack, relative: String, target: File): Boolean {
         val url = pack.base + encodePath(pack.dir + "/" + relative)
         return runCatching {
-            target.parentFile?.mkdirs()
+            if (!target.parentFile!!.exists() && !target.parentFile!!.mkdirs()) {
+                AppLog.put("音效目录无法创建：" + target.parentFile?.absolutePath)
+                return@runCatching false
+            }
             val request = Request.Builder().url(url).build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    AppLog.put("音效下载失败(${response.code})：$relative")
+                    logDownloadFailure("HTTP " + response.code, relative)
                     return@use false
                 }
                 val body = response.body ?: return@use false
@@ -208,8 +225,20 @@ object SoundPackManager {
                 true
             }
         }.onFailure {
-            AppLog.put("音效下载异常：$relative", it)
+            logDownloadFailure(
+                it.javaClass.simpleName + ": " + (it.localizedMessage ?: ""),
+                relative
+            )
         }.getOrDefault(false)
+    }
+
+    /** 失败原因只记前若干条，避免把朗读日志刷爆。 */
+    private fun logDownloadFailure(reason: String, relative: String) {
+        val count = failureLogged.incrementAndGet()
+        if (count <= 12) {
+            ReadAloudDebugLog.add(TAG, "下载失败 " + reason + "：" + relative)
+        }
+        AppLog.put("音效下载失败 " + reason + "：" + relative)
     }
 
     /** 路径逐段百分号编码，保留分隔符。 */

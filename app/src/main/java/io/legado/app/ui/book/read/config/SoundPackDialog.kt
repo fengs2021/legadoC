@@ -136,22 +136,37 @@ object SoundPackDialog {
                     val running = SoundPackManager.isRunning(row.packId)
                     if (running) anyRunning = true
                     val progress = SoundPackManager.progress(row.packId)
-                    if (progress != null && (running || progress.done > 0)) {
-                        row.status.text = if (running) {
-                            activity.getString(
+                    if (progress != null && (running || progress.done > 0 || progress.failed > 0)) {
+                        row.status.text = when {
+                            running -> activity.getString(
                                 R.string.aloud_pack_download_running,
                                 row.packName,
                                 progress.done,
                                 progress.total
                             )
-                        } else {
-                            renderState(activity, progress.done, progress.total)
+                            progress.failed > 0 -> activity.getString(
+                                R.string.aloud_pack_state_partial_failed,
+                                progress.done,
+                                progress.total,
+                                progress.failed
+                            )
+                            else -> renderState(activity, progress.done, progress.total)
                         }
                         row.progress.progress = progress.percent
                         if (running) row.checkBox.isChecked = false
                     }
                 }
-                if (!anyRunning) break
+                if (!anyRunning) {
+                    // 结束时以磁盘实测为准，避免显示值与实际文件不一致
+                    rows.forEach { row ->
+                        val state = runCatching { SoundPackManager.state(row.packId) }.getOrNull()
+                        if (state != null) {
+                            row.status.text = renderState(activity, state.downloaded, state.total)
+                            row.progress.progress = state.progressPercent
+                        }
+                    }
+                    break
+                }
                 delay(800)
             }
         }
