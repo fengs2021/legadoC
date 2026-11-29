@@ -28,6 +28,7 @@ import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 import io.legado.app.help.sound.AloudSoundPaths
 import io.legado.app.ui.file.HandleFileContract
+import android.media.MediaPlayer
 import io.legado.app.help.sound.SoundPackManager
 import io.legado.app.lib.prefs.SwitchPreference
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
@@ -101,6 +102,7 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             initSoundPromptEntry()
             initSoundValueEntries()
             initSoundDirEntry()
+            initSoundPreviewEntries()
             upSpeakEngineSummary()
             initPhoneCallPausePreference()
             initFloatOnDesktopPreference()
@@ -151,6 +153,76 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
                 }
                 true
             }
+        }
+
+        /**
+         * 试听：直接从已下载素材里随机放一首/一个，用来判定「音频输出通道是否正常」。
+         * 如果试听能听到声音，说明通道没问题，问题只可能出在音量或触发时机上。
+         */
+        private fun initSoundPreviewEntries() {
+            val bgm = findPreference<Preference>("aloudSoundPreviewBgm")
+            bgm?.setOnPreferenceClickListener {
+                previewPackAudio(packId = "bgm", label = getString(R.string.aloud_preview_bgm))
+                true
+            }
+            val effect = findPreference<Preference>("aloudSoundPreviewEffect")
+            effect?.setOnPreferenceClickListener {
+                previewPackAudio(packId = "fx_drama", label = getString(R.string.aloud_preview_effect))
+                true
+            }
+        }
+
+        private fun previewPackAudio(packId: String, label: String) {
+            releasePreviewPlayer()
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val pack = SoundPackManager.pack(packId)
+                val file = pack?.files?.asSequence()
+                    ?.map { SoundPackManager.localFile(pack, it) }
+                    ?.filter { it.isFile && it.length() > 0 }
+                    ?.shuffled()
+                    ?.firstOrNull()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (file == null) {
+                        toastOnUi(getString(R.string.aloud_preview_no_files, label))
+                        return@withContext
+                    }
+                    runCatching {
+                        previewPlayer = android.media.MediaPlayer().apply {
+                            setAudioAttributes(
+                                android.media.AudioAttributes.Builder()
+                                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                                    .build()
+                            )
+                            setDataSource(file.absolutePath)
+                            prepare()
+                            start()
+                            setOnCompletionListener { releasePreviewPlayer() }
+                        }
+                        toastOnUi(getString(R.string.aloud_preview_playing, file.name))
+                    }.onFailure {
+                        toastOnUi(getString(R.string.aloud_preview_failed, it.localizedMessage ?: ""))
+                    }
+                }
+            }
+        }
+
+        private fun releasePreviewPlayer() {
+            runCatching {
+                previewPlayer?.let { player ->
+                    if (player.isPlaying) player.stop()
+                    player.release()
+                }
+            }
+            previewPlayer = null
+        }
+
+        /** 试听用的播放器，只在这个设置页里活 */
+        private var previewPlayer: MediaPlayer? = null
+
+        override fun onDestroy() {
+            releasePreviewPlayer()
+            super.onDestroy()
         }
 
         private val soundDirSelect = registerForActivityResult(HandleFileContract()) { result ->

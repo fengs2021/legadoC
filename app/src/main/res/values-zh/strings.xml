@@ -2741,4 +2741,9 @@
     <string name="aloud_pack_dir_switched">已切换到 %1$s，旧文件后台迁移中</string>
     <string name="aloud_pack_dir_unresolved">已保存选择，但该目录无法转成真实路径：%1$s</string>
     <string name="aloud_pack_state_partial_failed">已下载 %1$d / %2$d，本次失败 %3$d 个</string>
+    <string name="aloud_preview_bgm">试听背景音乐</string>
+    <string name="aloud_preview_effect">试听音效</string>
+    <string name="aloud_preview_playing">正在播放：%1$s</string>
+    <string name="aloud_preview_no_files">%1$s：还没有已下载的文件，请先下载音效音乐包</string>
+    <string name="aloud_preview_failed">试听失败：%1$s</string>
 </resources>

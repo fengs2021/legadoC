@@ -27,6 +27,16 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference
+            android:key="aloudSoundPreviewBgm"
+            android:title="@string/aloud_preview_bgm"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="aloudSoundPreviewEffect"
+            android:title="@string/aloud_preview_effect"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
             android:key="aloudSoundPackDownload"
             android:summary="@string/aloud_pack_download_summary"
             android:title="@string/aloud_pack_download_title"
