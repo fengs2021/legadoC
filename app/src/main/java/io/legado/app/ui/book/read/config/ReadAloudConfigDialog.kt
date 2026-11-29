@@ -284,7 +284,6 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         private fun initSoundValueEntries() {
             bindIntPreference("aloudSoundEffectVolume", R.string.aloud_sound_effect_volume, 0..100, 80)
             bindIntPreference("aloudBgmVolume", R.string.aloud_bgm_volume, 0..100, 30)
-            bindIntPreference("aloudBgmDuckRatio", R.string.aloud_bgm_duck, 0..100, 35)
             bindIntPreference(
                 "aloudSoundAnalysisChars",
                 R.string.aloud_pack_analysis_chars,

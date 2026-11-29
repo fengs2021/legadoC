@@ -1639,10 +1639,13 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         get() = appCtx.getPrefInt(PreferKey.aloudBgmVolume, 45).coerceIn(0, 100)
         set(value) = appCtx.putPrefInt(PreferKey.aloudBgmVolume, value.coerceIn(0, 100))
 
-    /** 朗读语音进行时把音乐压低的倍率百分比（0..100）。 */
-    var aloudBgmDuckRatio: Int
-        get() = appCtx.getPrefInt(PreferKey.aloudBgmDuckRatio, 60).coerceIn(0, 100)
-        set(value) = appCtx.putPrefInt(PreferKey.aloudBgmDuckRatio, value.coerceIn(0, 100))
+    /**
+     * 单首配乐最少播放时长（毫秒）：没播够这么久不切下一首，
+     * 避免 AI 分段编排过密或曲目太短导致配乐一直在换。
+     */
+    var aloudBgmMinSegmentMs: Int
+        get() = appCtx.getPrefInt(PreferKey.aloudBgmMinSegmentMs, 60000).coerceIn(0, 600000)
+        set(value) = appCtx.putPrefInt(PreferKey.aloudBgmMinSegmentMs, value.coerceIn(0, 600000))
 
     /** 朗读时按规则触发音效；默认关闭。 */
     var aloudSoundEffectEnabled: Boolean

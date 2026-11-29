@@ -2835,8 +2835,6 @@
     <string name="aloud_bgm_enabled_summary">Loop the background music configured for this book while reading aloud, mixed with speech</string>
     <string name="aloud_bgm_volume">Music volume</string>
     <string name="aloud_bgm_volume_summary">Currently %1$d%%; final volume also multiplies each track volume</string>
-    <string name="aloud_bgm_duck">Duck music while speaking</string>
-    <string name="aloud_bgm_duck_summary">Lower music to %1$d%% while speech plays, restore between segments</string>
     <string name="aloud_sound_config_title">Read-aloud sounds</string>
     <string name="aloud_sound_config_summary">Pick background music and sound effect rules for this book</string>
     <string name="aloud_sound_bgm_section">Background music (cycled by chapter)</string>
@@ -2859,7 +2857,6 @@
     <string name="aloud_sound_rule_cooldown">Cooldown (ms)</string>
     <string name="aloud_sound_effect_volume_summary_plain">Percentage volume; final volume also multiplies each rule volume</string>
     <string name="aloud_bgm_volume_summary_plain">Percentage volume; final volume also multiplies each track volume</string>
-    <string name="aloud_bgm_duck_summary_plain">Lower the music while speech plays and restore it between segments</string>
     <string name="aloud_sound_library_title">Online sound library</string>
     <string name="aloud_sound_library_summary">%1$d built-in Chinese sound effects; added ones download on demand</string>
     <string name="aloud_sound_library_search">Search sound names; separate keywords with spaces</string>
@@ -2932,4 +2929,6 @@
     <string name="sound_rule_group_enable_all">Enable all</string>
     <string name="sound_rule_group_disable_all">Disable all</string>
     <string name="sound_rule_group_delete_all">Delete group</string>
+    <string name="aloud_bgm_min_segment">Minimum track duration (ms)</string>
+    <string name="aloud_bgm_min_segment_summary">Do not switch until the track has played this long; default 60000, 0 means switch freely</string>
 </resources>

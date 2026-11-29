@@ -507,7 +507,7 @@ object PreferKey {
     // AI 朗读音效与背景音乐
     const val aloudBgmEnabled = "aloudBgmEnabled"
     const val aloudBgmVolume = "aloudBgmVolume"
-    const val aloudBgmDuckRatio = "aloudBgmDuckRatio"
+    const val aloudBgmMinSegmentMs = "aloudBgmMinSegmentMs"
     const val aloudSoundEffectEnabled = "aloudSoundEffectEnabled"
     const val aloudSoundEffectVolume = "aloudSoundEffectVolume"
     const val aloudSoundAiMatch = "aloudSoundAiMatch"

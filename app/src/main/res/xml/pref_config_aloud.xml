@@ -71,6 +71,12 @@
             app:MinValue="120"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.Preference
+            android:key="aloudBgmMinSegmentMs"
+            android:summary="@string/aloud_bgm_min_segment_summary"
+            android:title="@string/aloud_bgm_min_segment"
+            app:iconSpaceReserved="false" />
+
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:key="aloudSoundEffectEnabled"
@@ -99,15 +105,6 @@
             android:key="aloudBgmVolume"
             android:summary="@string/aloud_bgm_volume_summary_plain"
             android:title="@string/aloud_bgm_volume"
-            app:MaxValue="100"
-            app:MinValue="0"
-            app:iconSpaceReserved="false" />
-
-        <io.legado.app.lib.prefs.SeekBarPreference
-            android:defaultValue="60"
-            android:key="aloudBgmDuckRatio"
-            android:summary="@string/aloud_bgm_duck_summary_plain"
-            android:title="@string/aloud_bgm_duck"
             app:MaxValue="100"
             app:MinValue="0"
             app:iconSpaceReserved="false" />

@@ -2667,8 +2667,6 @@
     <string name="aloud_bgm_enabled_summary">朗读时循环播放本书配置的背景音乐，与语音并行混音</string>
     <string name="aloud_bgm_volume">背景音乐音量</string>
     <string name="aloud_bgm_volume_summary">当前 %1$d%%，实际音量再乘每首曲目自身音量</string>
-    <string name="aloud_bgm_duck">朗读时压低音乐</string>
-    <string name="aloud_bgm_duck_summary">语音播放时把音乐压到当前 %1$d%%，段间空隙恢复</string>
     <string name="aloud_sound_config_title">朗读音效与音乐</string>
     <string name="aloud_sound_config_summary">为本书选择背景音乐与音效规则</string>
     <string name="aloud_sound_bgm_section">背景音乐（按章节顺序循环）</string>
@@ -2691,7 +2689,6 @@
     <string name="aloud_sound_rule_cooldown">冷却（毫秒）</string>
     <string name="aloud_sound_effect_volume_summary_plain">百分比音量，实际音量再乘每条规则自身音量</string>
     <string name="aloud_bgm_volume_summary_plain">百分比音量，实际音量再乘每首曲目自身音量</string>
-    <string name="aloud_bgm_duck_summary_plain">语音播放时把音乐压低，段间空隙恢复</string>
     <string name="aloud_sound_library_title">在线音效库</string>
     <string name="aloud_sound_library_summary">内置 %1$d 个中文音效，选中即加入本书，播放时按需下载</string>
     <string name="aloud_sound_library_search">搜索音效名，空格分隔多个关键词</string>
@@ -2764,4 +2761,6 @@
     <string name="sound_rule_group_enable_all">全部启用</string>
     <string name="sound_rule_group_disable_all">全部停用</string>
     <string name="sound_rule_group_delete_all">删除本组</string>
+    <string name="aloud_bgm_min_segment">单首最少时长（毫秒）</string>
+    <string name="aloud_bgm_min_segment_summary">没播够这么久不切下一首，默认 60000；设为 0 表示随时可切</string>
 </resources>

@@ -33,7 +33,6 @@ class AloudSoundEngine(
     private var bookUrl: String? = null
     private var attached = false
     private var chapterIndex: Int = -1
-    private var pendingUnduck = false
     private var config: BookAloudSoundConfig = BookAloudSoundConfig()
 
     private var timelineJob: Job? = null
@@ -69,7 +68,6 @@ class AloudSoundEngine(
         bgm.setTracks(
             newTracks = if (AppConfig.aloudBgmEnabled) config.bgmTracks else emptyList(),
             volume = AppConfig.aloudBgmVolume / 100f,
-            duck = AppConfig.aloudBgmDuckRatio / 100f
         )
 
         // 本地匹配与包状态都要读磁盘，放后台，避免阻塞朗读起播
@@ -191,11 +189,10 @@ class AloudSoundEngine(
                         name = aiTrack.name.substringBeforeLast('.'),
                         filePath = aiTrack.absolutePath,
                         volume = 1f,
-                        loop = false
+                        loop = true
                     )
                 ),
                 volume = AppConfig.aloudBgmVolume / 100f,
-                duck = AppConfig.aloudBgmDuckRatio / 100f
             )
             bgm.startForChapter(chapterIndex)
             log("配乐使用 AI 选曲：" + aiTrack.name);
@@ -215,11 +212,10 @@ class AloudSoundEngine(
                         name = file.name.substringBeforeLast('.'),
                         filePath = file.absolutePath,
                         volume = 1f,
-                        loop = false
+                        loop = true
                     )
                 },
                 volume = AppConfig.aloudBgmVolume / 100f,
-                duck = AppConfig.aloudBgmDuckRatio / 100f
             )
             val first = timeline?.bgmCues?.firstOrNull()?.name
             if (!first.isNullOrBlank()) {
@@ -242,11 +238,10 @@ class AloudSoundEngine(
                     name = file.name.substringBeforeLast('.'),
                     filePath = file.absolutePath,
                     volume = 1f,
-                    loop = false
+                    loop = true
                 )
             },
             volume = AppConfig.aloudBgmVolume / 100f,
-            duck = AppConfig.aloudBgmDuckRatio / 100f
         )
         bgm.startForChapter(chapterIndex)
         log("配乐使用音乐包按章轮换：共 " + packFiles.size + " 首");
@@ -310,8 +305,6 @@ class AloudSoundEngine(
                 }
             }
         }
-        pendingUnduck = true
-        bgm.setDucked(true)
     }
 
     fun onSegmentProgress(charOffset: Int) {
@@ -338,10 +331,8 @@ class AloudSoundEngine(
     }
 
     fun onSegmentEnded() {
-        if (!attached || !pendingUnduck) return
-        pendingUnduck = false
+        if (!attached) return
         pendingCues = emptyList()
-        bgm.setDucked(false)
     }
 
     fun pause() {
@@ -358,7 +349,6 @@ class AloudSoundEngine(
         if (!attached) return
         log("卸载：释放音效与配乐");
         attached = false
-        pendingUnduck = false
         timelineJob?.cancel()
         timelineJob = null
         setupJob?.cancel()
