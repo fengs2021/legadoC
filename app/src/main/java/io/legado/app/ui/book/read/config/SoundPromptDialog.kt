@@ -91,6 +91,7 @@ object SoundPromptDialog {
         context.getString(
             when (kind) {
                 AiSoundPromptStore.Kind.BGM -> R.string.aloud_prompt_kind_bgm
+                AiSoundPromptStore.Kind.BGM_SEGMENTS -> R.string.aloud_prompt_kind_bgm_segments
                 AiSoundPromptStore.Kind.EXTRACT -> R.string.aloud_prompt_kind_extract
                 AiSoundPromptStore.Kind.PICK -> R.string.aloud_prompt_kind_pick
             }

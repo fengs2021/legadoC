@@ -42,19 +42,34 @@ object AiSoundTimelineHelper {
         @SerializedName("reason") val reason: String = ""
     )
 
+    /** 分段配乐：第 segmentIndex 段开始切到 name 这首 */
+    data class BgmCue(
+        @SerializedName("segmentIndex") val segmentIndex: Int = 0,
+        @SerializedName("name") val name: String = ""
+    )
+
     data class Timeline(
         @SerializedName("bookUrl") val bookUrl: String = "",
         @SerializedName("chapterIndex") val chapterIndex: Int = -1,
         @SerializedName("cues") val cues: List<SoundCue> = emptyList(),
         @SerializedName("bgm") val bgmName: String = "",
+        @SerializedName("bgmCues") val bgmCues: List<BgmCue> = emptyList(),
         @SerializedName("createdAt") val createdAt: Long = 0L
     ) {
         fun cuesFor(segmentIndex: Int): List<SoundCue> =
             cues.filter { it.segmentIndex == segmentIndex }.sortedBy { it.offsetChars }
+
+        /** 该段生效的配乐名：取「段号不大于它的最后一个 cue」。 */
+        fun bgmFor(segmentIndex: Int): String? =
+            bgmCues.filter { it.segmentIndex <= segmentIndex }
+                .maxByOrNull { it.segmentIndex }
+                ?.name
+                ?.takeIf { it.isNotBlank() }
     }
 
     private data class Prompts(
         val bgm: String = "",
+        val bgmSegments: String = "",
         val extractKeywords: String = "",
         val pickEffects: String = ""
     )
@@ -65,6 +80,7 @@ object AiSoundTimelineHelper {
     /** 三类提示词各取用户当前启用的那条；未配置时回落到内置默认。 */
     private fun prompts(): Prompts = Prompts(
         bgm = AiSoundPromptStore.active(AiSoundPromptStore.Kind.BGM).content,
+        bgmSegments = AiSoundPromptStore.active(AiSoundPromptStore.Kind.BGM_SEGMENTS).content,
         extractKeywords = AiSoundPromptStore.active(AiSoundPromptStore.Kind.EXTRACT).content,
         pickEffects = AiSoundPromptStore.active(AiSoundPromptStore.Kind.PICK).content
     )
@@ -132,12 +148,24 @@ object AiSoundTimelineHelper {
             }
         }
 
-        val bgm = if (bgmNames.isEmpty()) "" else runCatching {
-            pickBgm(provider, modelId, segments, bgmNames, prompt)
-        }.onFailure {
-            if (it is kotlinx.coroutines.CancellationException) throw it
-            AppLog.put("背景音乐选择失败", it)
-        }.getOrDefault("")
+        var bgmCues: List<BgmCue> = emptyList()
+        var bgm = ""
+        if (bgmNames.isNotEmpty()) {
+            bgmCues = runCatching {
+                pickBgmSegments(provider, modelId, segments, bgmNames, prompt)
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                AppLog.put("分段配乐编排失败，回退整章一首", it)
+            }.getOrDefault(emptyList())
+            if (bgmCues.isEmpty()) {
+                bgm = runCatching {
+                    pickBgm(provider, modelId, segments, bgmNames, prompt)
+                }.onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    AppLog.put("背景音乐选择失败", it)
+                }.getOrDefault("")
+            }
+        }
 
         val timeline = Timeline(
             bookUrl = bookUrl,
@@ -145,6 +173,7 @@ object AiSoundTimelineHelper {
             cues = cues.filter { it.effectName.isNotBlank() }
                 .distinctBy { it.segmentIndex.toString() + "|" + it.effectName + "|" + it.offsetChars },
             bgmName = bgm,
+            bgmCues = bgmCues,
             createdAt = System.currentTimeMillis()
         )
         save(timeline)
@@ -248,6 +277,52 @@ object AiSoundTimelineHelper {
                 cleaned.isNotBlank() && it.contains(cleaned, ignoreCase = true)
             }
             ?: ""
+    }
+
+    /**
+     * 分段配乐：一次给出「第几段开始放哪首」，播放时随 TTS 段落推进切换。
+     * 与整章一首相比，音乐能跟着剧情走，而不是从头到尾一首曲子。
+     */
+    private suspend fun pickBgmSegments(
+        provider: io.legado.app.ui.main.ai.AiProviderConfig,
+        modelId: String,
+        segments: List<String>,
+        bgmNames: List<String>,
+        prompt: Prompts
+    ): List<BgmCue> {
+        val builder = StringBuilder()
+        builder.append("【音乐库】\n")
+        builder.append(bgmNames.joinToString("\n"))
+        builder.append("\n\n【分段正文】\n")
+        segments.forEachIndexed { index, text ->
+            builder.append("第").append(index + 1).append("段\n")
+            builder.append(text.take(300)).append("\n\n")
+        }
+        val raw = AiChatService.generateStructuredText(
+            provider = provider,
+            model = modelId,
+            systemPrompt = prompt.bgmSegments,
+            userContent = builder.toString().trimEnd(),
+            temperature = 0.3,
+            disableThinking = !AppConfig.aloudSoundThinking,
+            requestTemplate = AiStoryboardConfig.storyboardRequestTemplate
+        )
+        if (raw.isBlank()) return emptyList()
+        val root = runCatching {
+            GSON.fromJson(extractJson(raw), RawBgmCues::class.java)
+        }.getOrNull() ?: return emptyList()
+        val valid = bgmNames.toSet()
+        return root.bgm.orEmpty().mapNotNull { cue ->
+            val p = cue.p ?: return@mapNotNull null
+            if (p < 1 || p > segments.size) return@mapNotNull null
+            val name = cue.name?.trim().orEmpty()
+            if (name !in valid) {
+                AppLog.put("丢弃幻觉配乐：" + name)
+                return@mapNotNull null
+            }
+            BgmCue(segmentIndex = p - 1, name = name)
+        }.sortedBy { it.segmentIndex }
+            .distinctBy { it.segmentIndex }
     }
 
     private fun parseKeywords(raw: String): Map<Int, List<String>> {
@@ -400,6 +475,8 @@ object AiSoundTimelineHelper {
 
     private data class RawParas(val paras: List<RawPara>? = null)
     private data class RawPara(val p: Int? = null, val k: List<String>? = null)
+    private data class RawBgmCues(val bgm: List<RawBgmCue>? = null)
+    private data class RawBgmCue(val p: Int? = null, val name: String? = null)
     private data class RawPicks(val picks: List<RawPick>? = null)
     private data class RawPick(
         val p: Int? = null,

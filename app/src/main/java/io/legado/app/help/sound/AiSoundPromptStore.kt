@@ -17,7 +17,7 @@ import java.util.UUID
  */
 object AiSoundPromptStore {
 
-    enum class Kind { BGM, EXTRACT, PICK }
+    enum class Kind { BGM, BGM_SEGMENTS, EXTRACT, PICK }
 
     data class PromptSet(
         val id: String = "",
@@ -45,6 +45,7 @@ object AiSoundPromptStore {
         }.onFailure { AppLog.put("内置音效提示词读取失败", it) }.getOrNull() ?: AssetPrompts()
         return listOf(
             PromptSet("builtin_bgm", Kind.BGM.name, "默认提示词", raw.bgm, true),
+            PromptSet("builtin_bgm_seg", Kind.BGM_SEGMENTS.name, "配乐分段编排", raw.bgmSegments, true),
             PromptSet("builtin_extract", Kind.EXTRACT.name, "音效关键字提取", raw.extractKeywords, true),
             PromptSet("builtin_pick", Kind.PICK.name, "音效选择", raw.pickEffects, true)
         )
@@ -133,12 +134,14 @@ object AiSoundPromptStore {
 
     private fun activeKey(kind: Kind): String = when (kind) {
         Kind.BGM -> PreferKey.aloudSoundPromptBgm
+        Kind.BGM_SEGMENTS -> PreferKey.aloudSoundPromptBgmSegments
         Kind.EXTRACT -> PreferKey.aloudSoundPromptExtract
         Kind.PICK -> PreferKey.aloudSoundPromptPick
     }
 
     private data class AssetPrompts(
         val bgm: String = "",
+        val bgmSegments: String = "",
         val extractKeywords: String = "",
         val pickEffects: String = ""
     )

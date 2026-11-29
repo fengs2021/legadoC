@@ -87,12 +87,44 @@ class BgmPlayer(private val context: Context) {
         }
     }
 
+    /**
+     * 按章节推进配乐。
+     *
+     * 幂等：目标曲目与当前曲目相同且正在播放时只校准音量，绝不重头起播。
+     * 朗读每个段落都会走到这里，重起会造成「每段音乐都从头开始」。
+     */
     fun startForChapter(chapterIndex: Int) {
         mainScope.launch {
             if (tracks.isEmpty()) return@launch
-            trackIndex = ((chapterIndex % tracks.size) + tracks.size) % tracks.size
+            val target = ((chapterIndex % tracks.size) + tracks.size) % tracks.size
+            val exo = player
+            if (started && target == trackIndex && exo != null && exo.isPlaying) {
+                applyTargetVolume(animated = false)
+                return@launch
+            }
+            trackIndex = target
             started = true
-            playCurrent(immediate = false)
+            playCurrent(immediate = true)
+        }
+    }
+
+    /**
+     * 按曲目名切换（分段配乐用）：已经在该曲目上播放时不做任何动作，
+     * 保证「段落推进只换该换的那一次」，不会每段重头开始。
+     */
+    fun playTrackByName(name: String) {
+        mainScope.launch {
+            val index = tracks.indexOfFirst { it.name == name }
+            if (index < 0) {
+                ReadAloudDebugLog.add(TAG, "找不到配乐曲目：" + name)
+                return@launch
+            }
+            val exo = player
+            if (started && index == trackIndex && exo != null && exo.isPlaying) return@launch
+            trackIndex = index
+            started = true
+            playCurrent(immediate = true)
+            ReadAloudDebugLog.add(TAG, "切曲：" + name)
         }
     }
 
@@ -120,7 +152,8 @@ class BgmPlayer(private val context: Context) {
         mainScope.launch {
             if (this@BgmPlayer.ducked == ducked) return@launch
             this@BgmPlayer.ducked = ducked
-            if (started) applyTargetVolume(animated = true)
+            // 段与段之间切换频繁，duck 直接设值，避免音量被反复淡变拉成锯齿
+            if (started) applyTargetVolume(animated = false)
         }
     }
 
@@ -204,6 +237,12 @@ class BgmPlayer(private val context: Context) {
             fadeJob?.cancel()
             ensurePlayer()?.volume = target
         }
+        ReadAloudDebugLog.add(
+            TAG,
+            "音量校准：目标=" + String.format("%.2f", target) +
+                " 基准=" + String.format("%.2f", baseVolume) +
+                " 压低=" + ducked + " 曲目=" + (tracks.getOrNull(trackIndex)?.name ?: "-")
+        )
     }
 
     /** 淡入淡出同样跑在主线程：延时步进逐步改音量。 */
@@ -236,7 +275,7 @@ class BgmPlayer(private val context: Context) {
 
     private companion object {
         const val TAG = "配乐"
-        const val MIN_DUCK_FACTOR = 0.5f
+        const val MIN_DUCK_FACTOR = 0.6f
         const val FADE_MS = 600L
         const val FADE_OUT_MS = 800L
         const val FADE_STEP_MS = 40L

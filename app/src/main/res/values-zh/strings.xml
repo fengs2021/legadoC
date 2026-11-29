@@ -2746,4 +2746,5 @@
     <string name="aloud_preview_playing">正在播放：%1$s</string>
     <string name="aloud_preview_no_files">%1$s：还没有已下载的文件，请先下载音效音乐包</string>
     <string name="aloud_preview_failed">试听失败：%1$s</string>
+    <string name="aloud_prompt_kind_bgm_segments">配乐分段编排</string>
 </resources>

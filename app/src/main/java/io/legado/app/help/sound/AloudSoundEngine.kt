@@ -42,6 +42,7 @@ class AloudSoundEngine(
     private var timeline: AiSoundTimelineHelper.Timeline? = null
     private var chapterSegments: List<String> = emptyList()
     private var pendingCues: List<AiSoundTimelineHelper.SoundCue> = emptyList()
+    private var currentBgmName: String? = null
     private val firedCueKeys: MutableSet<String> = mutableSetOf()
 
     fun attach(bookUrl: String?, chapterIndex: Int) {
@@ -92,12 +93,11 @@ class AloudSoundEngine(
     fun onChapterChanged(chapterIndex: Int, segments: List<String> = emptyList()) {
         if (!attached) return
         val changed = chapterIndex != this.chapterIndex
-        this.chapterIndex = chapterIndex
         if (segments.isNotEmpty()) chapterSegments = segments
-        if (!changed && timeline != null) {
-            bgm.startForChapter(chapterIndex)
-            return
-        }
+        // 朗读每个段落都会调用本方法：同一章内不重做任何播放动作，
+        // 否则配乐会跟着每一段从头开始。
+        if (!changed) return
+        this.chapterIndex = chapterIndex
         val url = bookUrl
         timeline = if (url.isNullOrBlank()) null else AiSoundTimelineHelper.loadCached(url, chapterIndex)
         applyTimeline()
@@ -207,6 +207,30 @@ class AloudSoundEngine(
             return
         }
         val packFiles = downloadedBgmFiles()
+        if (packFiles.isNotEmpty() && (timeline?.bgmCues?.isNotEmpty() == true)) {
+            bgm.setTracks(
+                newTracks = packFiles.map { file ->
+                    BgmTrack(
+                        id = "pack:" + file.absolutePath,
+                        name = file.name.substringBeforeLast('.'),
+                        filePath = file.absolutePath,
+                        volume = 1f,
+                        loop = false
+                    )
+                },
+                volume = AppConfig.aloudBgmVolume / 100f,
+                duck = AppConfig.aloudBgmDuckRatio / 100f
+            )
+            val first = timeline?.bgmCues?.firstOrNull()?.name
+            if (!first.isNullOrBlank()) {
+                currentBgmName = first
+                bgm.playTrackByName(first)
+            } else {
+                bgm.startForChapter(chapterIndex)
+            }
+            log("配乐使用分段编排：共 " + (timeline?.bgmCues?.size ?: 0) + " 次切换，曲库 " + packFiles.size + " 首")
+            return
+        }
         if (packFiles.isEmpty()) {
             log("没有可用配乐：音乐包未下载，且本书没有手动曲目");
             return
@@ -230,6 +254,15 @@ class AloudSoundEngine(
 
     fun onSegmentStarted(segmentIndex: Int, text: String?) {
         if (!attached) return
+        // 分段配乐：按 LLM 的编排在该段开头切曲，同一首保持不动
+        if (AppConfig.aloudBgmEnabled) {
+            val target = timeline?.bgmFor(segmentIndex)
+            if (!target.isNullOrBlank() && target != currentBgmName) {
+                currentBgmName = target
+                bgm.playTrackByName(target)
+                log("配乐切换：" + target + " @段" + segmentIndex)
+            }
+        }
         firedCueKeys.clear()
         pendingCues = timeline?.cuesFor(segmentIndex).orEmpty()
         if (AppConfig.aloudSoundEffectEnabled) {
@@ -302,6 +335,7 @@ class AloudSoundEngine(
         chapterSegments = emptyList()
         pendingCues = emptyList()
         firedCueKeys.clear()
+        currentBgmName = null
         bookUrl = null
         chapterIndex = -1
         runCatching { bgm.stop() }

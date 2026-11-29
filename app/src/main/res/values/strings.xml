@@ -2914,4 +2914,5 @@
     <string name="aloud_preview_playing">Playing: %1$s</string>
     <string name="aloud_preview_no_files">%1$s: no downloaded files yet, download the packs first</string>
     <string name="aloud_preview_failed">Preview failed: %1$s</string>
+    <string name="aloud_prompt_kind_bgm_segments">Segment BGM arrangement</string>
 </resources>
