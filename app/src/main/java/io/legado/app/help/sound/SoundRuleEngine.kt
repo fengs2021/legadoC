@@ -17,6 +17,9 @@ object SoundRuleEngine {
 
     /** 音效标记：(名字音效)，名字长度受限，避免把整句吞进去 */
     private val markerRegex = Regex("\\(([^()（）\\r\\n]{1,24}?)音效\\)")
+
+    /** 标题指令标记：「衔接标题」规则用它标出章节标题，标题本身不该念出来 */
+    private const val TITLE_MARK = "<<标题>>"
     private val compiledCache = ConcurrentHashMap<String, Regex>()
 
     data class EffectCue(val offset: Int, val effectName: String)
@@ -68,8 +71,38 @@ object SoundRuleEngine {
             if (replaced !== current) applied += 1
             current = replaced
         }
-        val extracted = extract(current)
+        // 规则会给章节标题包上 <<标题>> 指令，标题不参与朗读，先整段剥掉
+        val stripped = stripTitleSegments(current)
+        if (stripped.length != current.length) {
+            ReadAloudDebugLog.add(
+                "音效",
+                "剥离标题指令：删除 " + (current.length - stripped.length) + " 字"
+            )
+        }
+        val extracted = extract(stripped)
         return Result(extracted.text, extracted.cues, applied)
+    }
+
+    /**
+     * 删除 `<<标题>>` 指令及其后的标题文本。
+     *
+     * 衔接标题规则产出的形状是：
+     * `(衔接标题音效)，“<<标题>>第X章 标题”(衔接正文音效)`
+     * 标题文本位于指令与下一个音效标记之间，整段删掉后朗读从正文开始，
+     * 音效标记仍然保留给 extract 处理。
+     */
+    private fun stripTitleSegments(text: String): String {
+        if (!text.contains(TITLE_MARK)) return text
+        var result = text
+        while (true) {
+            val index = result.indexOf(TITLE_MARK)
+            if (index < 0) break
+            val afterMark = index + TITLE_MARK.length
+            val nextMarker = result.indexOf('(', afterMark)
+            val end = if (nextMarker > afterMark) nextMarker else result.length
+            result = result.substring(0, index) + result.substring(end)
+        }
+        return result
     }
 
     /** 抽出标记并删除它们，同时把位置换算成删除后的偏移。 */
