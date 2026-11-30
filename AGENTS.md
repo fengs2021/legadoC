@@ -117,6 +117,19 @@
 - “用 F 工具推上去永久有效”表示：把补丁通过 Frida 注入到当前设备中正在运行的阅读C-自用（appC）APP，并且不设置失效时间，用于持续验证方案可靠性；**不是把补丁写进源码**。
 - 任何需要持续有效的 F 工具补丁，注入成功后必须同时显示持续可见、足够醒目的悬浮窗，明确标记“Frida 补丁已注入并生效”；补丁仍有效时悬浮窗不得自行消失。
 
+### 构建目录必须带 `.git`（2026-11-30 实测）
+
+`app/build.gradle` 用 `providers.exec { git rev-list HEAD --count }` 算版本号。
+从仓库 rsync 出来的构建目录（`/root/lc-android` 这类）如果**没有 `.git`**，这条命令会以 exit code 128 失败，**配置阶段直接中断**，AGP 随后报出两条极易误导的错：
+
+```
+Android Gradle Plugin: project ':app' does not specify `compileSdk` in build.gradle
+The Room Gradle plugin was applied but no schema location was specified
+```
+
+实际 build.gradle 里 `compileSdk = compile_sdk_version` 与 `room { schemaDirectory }` 都写得没问题。修复方式：在构建目录执行 `git init && git commit --allow-empty -m init`，`git rev-list HEAD --count` 能返回 1 即可正常构建。
+
+排障时先看 `--debug` 日志里的 `Caused by:`，不要被 AGP 的表层报错带走。
 ## 3. 构建、版本与产物
 
 ### 不可变交付约束
