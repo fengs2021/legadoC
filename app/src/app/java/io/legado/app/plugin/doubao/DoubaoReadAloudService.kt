@@ -82,6 +82,10 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
     @Volatile
     private var consecutiveFailures: Int = 0
 
+    /** 自动选音任务与「本次挂载已尝试」标记：避免逐章重复请求模型 */
+    private var voiceAssignJob: Job? = null
+    private var voiceAssignAttemptedKey: String? = null
+
     @Volatile
     private var lastLoggedSpeaker: String? = null
 
@@ -481,6 +485,31 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
             .takeIf { it >= 0 }
     }
 
+    /**
+     * 自动选音：分镜里出现的新角色如果还没有音色绑定，让 2 号 AI 按性别与音色描述挑一个。
+     *
+     * 之前只有 HTTP TTS 与批量分析会触发，豆包引擎从不调用，所以「新发现的角色」
+     * 永远停在「有角色名、没音色」的状态。这里在挂载后尝试一次，避免逐章重复请求。
+     */
+    private fun maybeAutoAssignVoices(workKey: String) {
+        if (voiceAssignJob?.isActive == true) return
+        if (voiceAssignAttemptedKey == workKey) return
+        if (!runCatching { BookTtsAutomationConfig.get(workKey).autoAssignVoices }.getOrDefault(false)) {
+            ReadAloudDebugLog.add("选角", "自动选音已关闭，跳过")
+            return
+        }
+        voiceAssignAttemptedKey = workKey
+        voiceAssignJob = scope.launch {
+            val assigned = runCatching {
+                BookTtsCastingCoordinator.assignMissingVoices(workKey)
+            }.onFailure { error ->
+                AppLog.put("[朗读][AI选音] 失败：" + (error.localizedMessage ?: error.javaClass.simpleName), error)
+            }.getOrDefault(0)
+            ReadAloudDebugLog.add("选角", "AI 自动选音：新增绑定 $assigned 个角色")
+            io.legado.app.help.tts.CastingDebugLog.add("选音", "自动选音完成：新增 $assigned 个")
+        }
+    }
+
     private suspend fun ensureStoryboard(): ChapterStoryboard? {
         val book = ReadBook.book ?: return null
         val chapter = textChapter?.chapter ?: return null
@@ -505,6 +534,16 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
             ?: "本章无分镜缓存（统一旁白音色；请先做 AI 分镜分析）"
         ReadAloudDebugLog.add("分镜", message)
         io.legado.app.help.tts.CastingDebugLog.add("播放", message)
+        storyboard?.let { board ->
+            val workKey = BookTtsAutomationConfig.workKeyOf(book.name, book.author)
+            // 缓存分镜只有角色名，先 relink 成角色池 id，再补缺失的音色绑定
+            runCatching {
+                BookTtsCastingCoordinator.syncCastRoles(workKey, chapter.index, board)
+            }.onFailure {
+                AppLog.put("分镜角色同步失败", it)
+            }
+            maybeAutoAssignVoices(workKey)
+        }
         return storyboard
     }
 
@@ -537,6 +576,8 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
             return
         }
         super.play()
+        // 每次开始朗读允许重新尝试一次自动选音（新角色可能刚被发现）
+        voiceAssignAttemptedKey = null
         upReadAloudLoading(true)
         soundEngine.attach(ReadBook.book?.bookUrl, currentChapterIndex)
         playCurrentParagraph()
