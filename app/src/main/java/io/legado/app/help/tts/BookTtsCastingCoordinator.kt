@@ -41,6 +41,15 @@ object BookTtsCastingCoordinator {
 
     /** 按性别收窄后至少要剩下这么多个候选，否则退回全量 */
     private const val MIN_POOL_PER_TARGET = 8
+
+    /**
+     * 模型拒答的典型措辞。选角请求里带了角色台词样本，偶尔会触发内容审核，
+     * 模型返回一句 Sorry/can't 而不是 JSON，这时要按「失败」处理并降级重试。
+     */
+    private val REFUSAL_MARKERS = listOf(
+        "sorry", "can't", "cannot", "unable to", "apolog",
+        "抱歉", "无法", "不能"
+    )
     private const val CASTING_ASSET = "tts_storyboard/casting.md"
     private const val SPEAKER_CACHE_TTL = 10_000L
     private val reservedNames = setOf("旁白", "心声", "对白男", "对白女", "待确认说话人")
@@ -595,7 +604,24 @@ object BookTtsCastingCoordinator {
                 "选音",
                 "第 ${index + 1}/${batches.size} 批：${batch.size} 个角色"
             )
-            requestAssignments(provider, modelId, speakers, batch)
+            val got = requestAssignments(provider, modelId, speakers, batch)
+            if (got.isNotEmpty()) return@flatMapIndexed got
+            // 整批没结果（空数组或拒答）：拆成单个角色并去掉台词样本再试一次，
+            // 触发审核的通常是某一条台词，去掉后大多能正常选音
+            CastingDebugLog.add("选音", "第 ${index + 1} 批无结果，逐个角色重试（不带台词样本）")
+            batch.flatMap { single ->
+                val one = requestAssignments(
+                    provider = provider,
+                    modelId = modelId,
+                    speakers = speakers,
+                    targets = listOf(single),
+                    includeSamples = false
+                )
+                if (one.isEmpty() || one.all { it.decision != "assigned" }) {
+                    CastingDebugLog.add("选音", "角色「${single.name}」未能分配，跳过")
+                }
+                one
+            }
         }
         CastingDebugLog.add(
             "选音",
@@ -699,7 +725,8 @@ object BookTtsCastingCoordinator {
             name = name,
             gender = gender,
             occurrenceCount = occurrenceCount,
-            samples = parseAliases(samplesJson).take(3),
+            // 台词样本只保留极短片段：太长既占上下文，也容易触发模型的内容审核拒答
+            samples = parseAliases(samplesJson).take(2).map { it.take(16) },
             candidateSpeakerIds = narrowCandidates(speakers, gender).map { it.id }
         )
 
@@ -707,7 +734,8 @@ object BookTtsCastingCoordinator {
         provider: io.legado.app.ui.main.ai.AiProviderConfig,
         modelId: String,
         speakers: List<TtsVoiceInfo>,
-        targets: List<CastingTarget>
+        targets: List<CastingTarget>,
+        includeSamples: Boolean = true
     ): List<CastingAssignment> {
         // 只发送本批角色真正用得到的音色：全量 374 个会让模型直接放弃
         val needed = targets.flatMap { it.candidateSpeakerIds }.toSet()
@@ -731,7 +759,10 @@ object BookTtsCastingCoordinator {
                     }
                 )
             )
-            add("targets", GSON.toJsonTree(targets))
+            // 单角色重试时去掉台词样本，避开模型内容审核
+            val payloadTargets =
+                if (includeSamples) targets else targets.map { it.copy(samples = emptyList()) }
+            add("targets", GSON.toJsonTree(payloadTargets))
         }
         val result = try {
             AiChatService.generateStructuredText(
@@ -752,11 +783,23 @@ object BookTtsCastingCoordinator {
             "选音",
             "返回 ${result.length} 字：" + result.take(160).replace("\n", " ")
         )
+        if (isRefusal(result)) {
+            CastingDebugLog.add("选音", "模型拒答，本批作废")
+            return emptyList()
+        }
         return runCatching { parseAssignments(result) }.getOrElse { error ->
             AppLog.put("AI自动选音返回无效\n${error.localizedMessage}", module = LogModule.AI_CAST)
             CastingDebugLog.add("选音", "解析失败：" + error.localizedMessage)
             emptyList()
         }
+    }
+
+    /** 判断模型是否在拒答：既没有 JSON 结构，又命中拒答措辞。 */
+    private fun isRefusal(raw: String): Boolean {
+        if (raw.isBlank()) return true
+        if (raw.contains("assignments")) return false
+        val lower = raw.lowercase()
+        return REFUSAL_MARKERS.any { lower.contains(it) }
     }
 
     private fun parseAssignments(raw: String): List<CastingAssignment> {
