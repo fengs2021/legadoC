@@ -78,6 +78,12 @@
             app:entryValues="@array/aloud_sound_rule_mode_values"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.Preference
+            android:key="aloudSoundCueOffsetChars"
+            android:summary="@string/aloud_sound_cue_offset_summary"
+            android:title="@string/aloud_sound_cue_offset"
+            app:iconSpaceReserved="false" />
+
         <io.legado.app.lib.prefs.SeekBarPreference
             android:defaultValue="80"
             android:key="aloudSoundEffectVolume"

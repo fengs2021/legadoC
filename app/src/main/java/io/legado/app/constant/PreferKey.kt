@@ -509,6 +509,7 @@ object PreferKey {
     const val aloudBgmVolume = "aloudBgmVolume"
     const val aloudBgmMinSegmentMs = "aloudBgmMinSegmentMs"
     const val aloudSoundRuleMode = "aloudSoundRuleMode"
+    const val aloudSoundCueOffsetChars = "aloudSoundCueOffsetChars"
     const val aloudSoundEffectVolume = "aloudSoundEffectVolume"
     const val aloudSoundAiMatch = "aloudSoundAiMatch"
     const val aloudSoundAnalysisChars = "aloudSoundAnalysisChars"

@@ -326,10 +326,12 @@ class AloudSoundEngine(
 
     private fun fireCuesUpTo(charOffset: Int) {
         if (pendingCues.isEmpty()) return
+        // 音效偏移：正值延后这么多字才响（避免句子刚起就炸响），负值提前
+        val shift = runCatching { AppConfig.aloudSoundCueOffsetChars }.getOrDefault(0)
         pendingCues.forEach { cue ->
             val key = cue.segmentIndex.toString() + ":" + cue.effectName + ":" + cue.offsetChars
             if (key in firedCueKeys) return@forEach
-            if (cue.offsetChars > charOffset) return@forEach
+            if (cue.offsetChars + shift > charOffset) return@forEach
             firedCueKeys.add(key)
             val file = SoundPackManager.findByName(cue.effectName)
             if (file == null) {

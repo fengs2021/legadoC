@@ -2806,4 +2806,6 @@
     </string-array>
     <string name="aloud_sound_rule_mode">音效替换</string>
     <string name="aloud_sound_rule_mode_summary">关闭 / 普通音效（基础替换规则）/ 全部音效（含章节转场衔接音效）</string>
+    <string name="aloud_sound_cue_offset">音效偏移字数</string>
+    <string name="aloud_sound_cue_offset_summary">正值让音效延后这么多字触发，负值提前；0 按标记位置</string>
 </resources>

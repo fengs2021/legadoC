@@ -1651,6 +1651,14 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
      * 音效替换档位：关闭 / 普通音效 / 全部音效。
      * 替代原先的单开关，按 Z 阅读的三档语义区分「只跑普通规则」与「普通+衔接规则」。
      */
+    /**
+     * 音效偏移字数：正值让音效延后这么多字触发（避免句子刚起就炸响），负值为提前。
+     * 与 Z 阅读的「音效偏移字数」同义。
+     */
+    var aloudSoundCueOffsetChars: Int
+        get() = appCtx.getPrefInt(PreferKey.aloudSoundCueOffsetChars, 0).coerceIn(-200, 200)
+        set(value) = appCtx.putPrefInt(PreferKey.aloudSoundCueOffsetChars, value.coerceIn(-200, 200))
+
     var aloudSoundRuleMode: String
         get() = appCtx.getPrefString(PreferKey.aloudSoundRuleMode).orEmpty()
             .ifBlank { io.legado.app.help.sound.SoundRuleMode.OFF.key }

@@ -2974,4 +2974,6 @@
     </string-array>
     <string name="aloud_sound_rule_mode">Sound replacement</string>
     <string name="aloud_sound_rule_mode_summary">Off / normal effects (base rules) / all effects (includes chapter transition cues)</string>
+    <string name="aloud_sound_cue_offset">Sound cue offset (chars)</string>
+    <string name="aloud_sound_cue_offset_summary">Positive delays cues by this many characters, negative fires earlier; 0 follows the marker</string>
 </resources>

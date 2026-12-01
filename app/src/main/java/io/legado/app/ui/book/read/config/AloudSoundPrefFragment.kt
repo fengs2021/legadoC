@@ -291,6 +291,12 @@ class AloudSoundPrefFragment : PreferenceFragment() {
         /** 音量与分析字数是数值项：点击直接弹输入框，避免只有滑块、看不出点没点上。 */
         private fun initSoundValueEntries() {
             bindIntPreference("aloudSoundEffectVolume", R.string.aloud_sound_effect_volume, 0..100, 80)
+            bindIntPreference(
+                "aloudSoundCueOffsetChars",
+                R.string.aloud_sound_cue_offset,
+                -200..200,
+                0
+            )
             bindIntPreference("aloudBgmVolume", R.string.aloud_bgm_volume, 0..100, 30)
             bindIntPreference(
                 "aloudSoundAnalysisChars",
