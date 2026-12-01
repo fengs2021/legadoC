@@ -2794,4 +2794,16 @@
     <string name="aloud_bgm_dir_empty">当前：%1$s（还没有音乐文件）· 命名建议 题材_场景_情绪_序号.mp3</string>
     <string name="aloud_bgm_dir_switched">已设置音乐目录：%1$s</string>
     <string name="aloud_sound_settings_summary">音效与配乐的开关、音量、目录、AI 提示词与匹配设置</string>
+    <string-array name="aloud_sound_rule_mode_entries">
+        <item>关闭</item>
+        <item>普通音效</item>
+        <item>全部音效</item>
+    </string-array>
+    <string-array name="aloud_sound_rule_mode_values">
+        <item>off</item>
+        <item>normal</item>
+        <item>all</item>
+    </string-array>
+    <string name="aloud_sound_rule_mode">音效替换</string>
+    <string name="aloud_sound_rule_mode_summary">关闭 / 普通音效（基础替换规则）/ 全部音效（含章节转场衔接音效）</string>
 </resources>

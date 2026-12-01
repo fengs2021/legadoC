@@ -69,11 +69,13 @@
             android:title="@string/aloud_bgm_min_segment"
             app:iconSpaceReserved="false" />
 
-        <io.legado.app.lib.prefs.SwitchPreference
-            android:defaultValue="false"
-            android:key="aloudSoundEffectEnabled"
-            android:summary="@string/aloud_sound_effect_enabled_summary"
-            android:title="@string/aloud_sound_effect_enabled"
+        <io.legado.app.lib.prefs.ListPreference
+            android:defaultValue="off"
+            android:key="aloudSoundRuleMode"
+            android:summary="@string/aloud_sound_rule_mode_summary"
+            android:title="@string/aloud_sound_rule_mode"
+            app:entries="@array/aloud_sound_rule_mode_entries"
+            app:entryValues="@array/aloud_sound_rule_mode_values"
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SeekBarPreference

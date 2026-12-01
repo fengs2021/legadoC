@@ -2962,4 +2962,16 @@
     <string name="aloud_bgm_dir_empty">Current: %1$s (no music yet) · name like theme_scene_mood_001.mp3</string>
     <string name="aloud_bgm_dir_switched">Music folder set: %1$s</string>
     <string name="aloud_sound_settings_summary">Switches, volumes, folders, AI prompts and matching for sounds and BGM</string>
+    <string-array name="aloud_sound_rule_mode_entries">
+        <item>Off</item>
+        <item>Normal effects</item>
+        <item>All effects</item>
+    </string-array>
+    <string-array name="aloud_sound_rule_mode_values">
+        <item>off</item>
+        <item>normal</item>
+        <item>all</item>
+    </string-array>
+    <string name="aloud_sound_rule_mode">Sound replacement</string>
+    <string name="aloud_sound_rule_mode_summary">Off / normal effects (base rules) / all effects (includes chapter transition cues)</string>
 </resources>

@@ -1647,11 +1647,16 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         get() = appCtx.getPrefInt(PreferKey.aloudBgmMinSegmentMs, 60000).coerceIn(0, 600000)
         set(value) = appCtx.putPrefInt(PreferKey.aloudBgmMinSegmentMs, value.coerceIn(0, 600000))
 
-    /** 朗读时按规则触发音效；默认关闭。 */
-    var aloudSoundEffectEnabled: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.aloudSoundEffectEnabled, false)
-        set(value) = appCtx.putPrefBoolean(PreferKey.aloudSoundEffectEnabled, value)
+    /**
+     * 音效替换档位：关闭 / 普通音效 / 全部音效。
+     * 替代原先的单开关，按 Z 阅读的三档语义区分「只跑普通规则」与「普通+衔接规则」。
+     */
+    var aloudSoundRuleMode: String
+        get() = appCtx.getPrefString(PreferKey.aloudSoundRuleMode).orEmpty()
+            .ifBlank { io.legado.app.help.sound.SoundRuleMode.OFF.key }
+        set(value) = appCtx.putPrefString(PreferKey.aloudSoundRuleMode, value)
 
+    /** 朗读时按规则触发音效；默认关闭（由 [aloudSoundRuleMode] 决定档位）。 */
     /** 音效总音量百分比（0..100），实际再乘规则自身音量。 */
     var aloudSoundEffectVolume: Int
         get() = appCtx.getPrefInt(PreferKey.aloudSoundEffectVolume, 80).coerceIn(0, 100)

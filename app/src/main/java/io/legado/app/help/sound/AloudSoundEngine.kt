@@ -62,6 +62,7 @@ class AloudSoundEngine(
         chapterSegments = emptyList()
 
         setupJob = scope.launch {
+            val ruleMode = SoundRuleMode.of(AppConfig.aloudSoundRuleMode)
             // 第一段：轻量读取，尽快让本段就有音效
             val cfg = runCatching { AloudSoundStore.getConfig(bookUrl) }
                 .onFailure { AppLog.put("朗读音效配置读取失败", it) }
@@ -75,13 +76,14 @@ class AloudSoundEngine(
             config = cfg
             timeline = cachedTimeline
             log("挂载：书=" + (bookUrl ?: "<空>") + " 章=" + chapterIndex +
-                    " 音效开关=" + AppConfig.aloudSoundEffectEnabled +
+                    " 音效替换=" + SoundRuleMode.of(AppConfig.aloudSoundRuleMode).title +
+                    " 规则可用=" + SoundRuleEngine.isAvailable +
                     " 配乐开关=" + AppConfig.aloudBgmEnabled +
                     " AI匹配=" + AppConfig.aloudSoundAiMatch +
                     " 手动规则=" + cfg.effectRules.size +
                     " 手动曲目=" + cfg.bgmTracks.size)
             soundEffect.configure(
-                rules = if (AppConfig.aloudSoundEffectEnabled) cfg.effectRules else emptyList(),
+                rules = if (ruleMode != SoundRuleMode.OFF) cfg.effectRules else emptyList(),
                 volume = AppConfig.aloudSoundEffectVolume / 100f
             )
             bgm.setTracks(
@@ -302,7 +304,7 @@ class AloudSoundEngine(
             if (files.isNotEmpty()) soundEffect.preloadFiles(files.distinctBy { it.absolutePath })
             log("规则音效就绪：段=" + segmentIndex + " 数量=" + fromRules.size)
         }
-        if (AppConfig.aloudSoundEffectEnabled) {
+        if (SoundRuleMode.of(AppConfig.aloudSoundRuleMode) != SoundRuleMode.OFF) {
             runCatching { soundEffect.onText(text) }
                 .onFailure { AppLog.put("音效触发异常", it) }
             fireCuesUpTo(0)

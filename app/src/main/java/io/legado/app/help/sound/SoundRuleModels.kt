@@ -32,6 +32,23 @@ data class SoundRuleGroup(
 }
 
 /** 三类规则来源，与 Z 阅读的四个 tab 对应（全部是它们的并集）。 */
+/**
+ * 音效替换档位，与 Z 阅读一致：
+ * - 关闭：完全不处理正文；
+ * - 普通音效：只跑普通替换规则（sound_rules_basic.json）；
+ * - 全部音效：普通规则 + 衔接规则（sound_rules_link.json），章节转场也会出声。
+ */
+enum class SoundRuleMode(val key: String, val title: String) {
+    OFF("off", "关闭"),
+    NORMAL("normal", "普通音效"),
+    ALL("all", "全部音效");
+
+    companion object {
+        fun of(key: String?): SoundRuleMode =
+            entries.firstOrNull { it.key == key } ?: OFF
+    }
+}
+
 enum class SoundRuleSource(val assetName: String, val title: String) {
     BASIC("sound_rules_basic.json", "普通音效"),
     LINK("sound_rules_link.json", "衔接音效"),

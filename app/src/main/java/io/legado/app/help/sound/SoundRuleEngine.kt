@@ -1,6 +1,7 @@
 package io.legado.app.help.sound
 
 import io.legado.app.constant.AppLog
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.tts.ReadAloudDebugLog
 import java.util.concurrent.ConcurrentHashMap
 
@@ -31,18 +32,31 @@ object SoundRuleEngine {
         val appliedRules: Int = 0
     )
 
+    /** 当前档位实际会加载的规则源。 */
+    private fun sourcesFor(mode: SoundRuleMode): List<SoundRuleSource> = when (mode) {
+        SoundRuleMode.OFF -> emptyList()
+        SoundRuleMode.NORMAL -> listOf(SoundRuleSource.BASIC)
+        SoundRuleMode.ALL -> listOf(SoundRuleSource.LINK, SoundRuleSource.BASIC)
+    }
+
     val isAvailable: Boolean
         get() = runCatching {
-            SoundRuleStore.enabledRules(SoundRuleSource.BASIC).isNotEmpty() ||
-                SoundRuleStore.enabledRules(SoundRuleSource.LINK).isNotEmpty()
+            sourcesFor(currentMode()).any { SoundRuleStore.enabledRules(it).isNotEmpty() }
         }.getOrDefault(false)
 
-    /** 用内置的普通音效 + 衔接音效规则处理一段文本。 */
-    fun apply(text: String): Result {
+    fun currentMode(): SoundRuleMode =
+        runCatching { SoundRuleMode.of(AppConfig.aloudSoundRuleMode) }.getOrDefault(SoundRuleMode.OFF)
+
+    /**
+     * 按档位处理一段文本：
+     * 关闭直接原样返回；普通音效只跑 BASIC；全部音效跑 LINK + BASIC（衔接规则要在普通规则之后生效）。
+     */
+    fun apply(text: String, mode: SoundRuleMode = currentMode()): Result {
         if (text.isBlank()) return Result(text, emptyList())
+        val sources = sourcesFor(mode)
+        if (sources.isEmpty()) return Result(text, emptyList())
         val rules = buildList {
-            addAll(SoundRuleStore.enabledRules(SoundRuleSource.LINK))
-            addAll(SoundRuleStore.enabledRules(SoundRuleSource.BASIC))
+            sources.forEach { addAll(SoundRuleStore.enabledRules(it)) }
         }
         return apply(text, rules)
     }

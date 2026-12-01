@@ -740,7 +740,11 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
      */
     private fun applySoundRules(text: String): Pair<String, List<io.legado.app.help.sound.SoundRuleEngine.EffectCue>> {
         if (text.isBlank()) return text to emptyList()
-        if (!AppConfig.aloudSoundEffectEnabled) return text to emptyList()
+        if (io.legado.app.help.sound.SoundRuleMode.of(AppConfig.aloudSoundRuleMode) ==
+            io.legado.app.help.sound.SoundRuleMode.OFF
+        ) {
+            return text to emptyList()
+        }
         val result = runCatching { io.legado.app.help.sound.SoundRuleEngine.apply(text) }
             .onFailure { AppLog.put("音效规则处理失败", it) }
             .getOrNull() ?: return text to emptyList()
