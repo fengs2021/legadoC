@@ -33,63 +33,79 @@ class AloudSoundEngine(
     private var bookUrl: String? = null
     private var attached = false
     private var chapterIndex: Int = -1
+    @Volatile
     private var config: BookAloudSoundConfig = BookAloudSoundConfig()
 
     private var timelineJob: Job? = null
     private var setupJob: Job? = null
 
+    @Volatile
     private var timeline: AiSoundTimelineHelper.Timeline? = null
     private var chapterSegments: List<String> = emptyList()
     private var pendingCues: List<AiSoundTimelineHelper.SoundCue> = emptyList()
     private var currentBgmName: String? = null
     private val firedCueKeys: MutableSet<String> = mutableSetOf()
 
+    /**
+     * 挂载：主线程只做状态切换，所有磁盘与索引工作都在后台。
+     *
+     * 音效素材规模上万，之前挂在主线程做的配置读取、时间线读取、音乐库扫描与本地匹配索引
+     * 构建会让「点朗读」明显卡一下；这里拆成两段——先把配置与时间线读出来（两次小文件读），
+     * 让起播后立刻有音效可用；再把重活（目录迁移、音效名索引、音乐库扫描、本地匹配索引）
+     * 放到后面跑，不拖起播。
+     */
     fun attach(bookUrl: String?, chapterIndex: Int) {
         if (attached) detach()
         this.bookUrl = bookUrl
         this.chapterIndex = chapterIndex
         attached = true
         chapterSegments = emptyList()
-        config = runCatching { AloudSoundStore.getConfig(bookUrl) }
-            .onFailure { AppLog.put("朗读音效配置读取失败", it) }
-            .getOrDefault(BookAloudSoundConfig())
 
-        log("挂载：书=" + (bookUrl ?: "<空>") + " 章=" + chapterIndex +
-                " 音效开关=" + AppConfig.aloudSoundEffectEnabled +
-                " 配乐开关=" + AppConfig.aloudBgmEnabled +
-                " AI匹配=" + AppConfig.aloudSoundAiMatch +
-                " 手动规则=" + config.effectRules.size +
-                " 手动曲目=" + config.bgmTracks.size)
-
-        soundEffect.configure(
-            rules = if (AppConfig.aloudSoundEffectEnabled) config.effectRules else emptyList(),
-            volume = AppConfig.aloudSoundEffectVolume / 100f
-        )
-        bgm.setTracks(
-            newTracks = if (AppConfig.aloudBgmEnabled) config.bgmTracks else emptyList(),
-            volume = AppConfig.aloudBgmVolume / 100f,
-        )
-
-        // 本地匹配与包状态都要读磁盘，放后台，避免阻塞朗读起播
         setupJob = scope.launch {
-            // 首次切到公共目录时把旧的私有目录文件搬过去，避免重复下载
+            // 第一段：轻量读取，尽快让本段就有音效
+            val cfg = runCatching { AloudSoundStore.getConfig(bookUrl) }
+                .onFailure { AppLog.put("朗读音效配置读取失败", it) }
+                .getOrDefault(BookAloudSoundConfig())
+            val cachedTimeline = if (bookUrl.isNullOrBlank()) {
+                null
+            } else {
+                runCatching { AiSoundTimelineHelper.loadCached(bookUrl, chapterIndex) }.getOrNull()
+            }
+            if (!attached) return@launch
+            config = cfg
+            timeline = cachedTimeline
+            log("挂载：书=" + (bookUrl ?: "<空>") + " 章=" + chapterIndex +
+                    " 音效开关=" + AppConfig.aloudSoundEffectEnabled +
+                    " 配乐开关=" + AppConfig.aloudBgmEnabled +
+                    " AI匹配=" + AppConfig.aloudSoundAiMatch +
+                    " 手动规则=" + cfg.effectRules.size +
+                    " 手动曲目=" + cfg.bgmTracks.size)
+            soundEffect.configure(
+                rules = if (AppConfig.aloudSoundEffectEnabled) cfg.effectRules else emptyList(),
+                volume = AppConfig.aloudSoundEffectVolume / 100f
+            )
+            bgm.setTracks(
+                newTracks = if (AppConfig.aloudBgmEnabled) cfg.bgmTracks else emptyList(),
+                volume = AppConfig.aloudBgmVolume / 100f,
+            )
+            log(
+                if (cachedTimeline == null) "本章无时间线缓存"
+                else "时间线缓存命中：cue " + cachedTimeline.cues.size + " 条，配乐=" + cachedTimeline.bgmName
+            )
+
+            // 第二段：重活。索引类工作都有幂等缓存，只有内容变化后才会真正重建。
             runCatching { AloudSoundPaths.migrateFromPrivate() }
                 .onFailure { AppLog.put("音效目录迁移失败", it) }
-            runCatching { BgmLibrary.entries() }
-                .onFailure { AppLog.put("音乐库扫描失败", it) }
             runCatching { SoundPackManager.warmUpIndex() }
                 .onFailure { AppLog.put("音效名索引构建失败", it) }
+            if (!attached) return@launch
+            applyTimeline()
+            ensureBgmPlayable(chapterIndex)
+            runCatching { BgmLibrary.entries() }
+                .onFailure { AppLog.put("音乐库扫描失败", it) }
             runCatching { localMatcher.build() }
                 .onFailure { AppLog.put("本地音效索引构建失败", it) }
         }
-
-        timeline = if (bookUrl.isNullOrBlank()) null else AiSoundTimelineHelper.loadCached(bookUrl, chapterIndex)
-        log(
-            if (timeline == null) "本章无时间线缓存"
-            else "时间线缓存命中：cue " + timeline!!.cues.size + " 条，配乐=" + timeline!!.bgmName
-        )
-        applyTimeline()
-        ensureBgmPlayable(chapterIndex)
     }
 
     fun onChapterChanged(chapterIndex: Int, segments: List<String> = emptyList()) {

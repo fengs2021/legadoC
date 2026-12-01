@@ -22,7 +22,17 @@ class LocalSoundMatcher {
 
     val isReady: Boolean get() = keywordIndex.isNotEmpty() && fileIndex.isNotEmpty()
 
+    /**
+     * 索引构建一次即可复用。
+     *
+     * 之前每次挂载朗读都会重跑：遍历 8856 条音效索引 + 对每个候选文件 stat + 构造上千键的
+     * 倒排表。虽然跑在 IO 线程，但 CPU 与内存分配会与主线程抢资源，表现就是「点朗读卡一下」。
+     */
+    @Volatile
+    private var built = false
+
     fun build() {
+        if (built && !indexDirty) return
         val entries = SoundLibraryIndex.entries()
         val files = buildFileIndex()
         if (entries.isEmpty() || files.isEmpty()) {
@@ -32,6 +42,7 @@ class LocalSoundMatcher {
             )
             keywordIndex = emptyMap()
             fileIndex = emptyMap()
+            built = true
             return
         }
         val index = HashMap<String, MutableList<SoundLibraryIndex.Entry>>()
@@ -53,6 +64,8 @@ class LocalSoundMatcher {
             TAG,
             "本地匹配就绪：音效 " + files.size + " 个，关键词 " + index.size + " 条"
         )
+        built = true
+        indexDirty = false
     }
 
     private fun buildFileIndex(): Map<String, File> {
@@ -116,10 +129,18 @@ class LocalSoundMatcher {
         lastEffectName = ""
     }
 
-    private companion object {
+    companion object {
         const val TAG = "音效"
         const val COOLDOWN_MS = 6000L
         const val MIN_SCORE = 3
         val STOP: Set<Char> = "的了是一不有着我你他她它们在这那上下中大小多少个把被让给对从向到过还很就都要会能可所只又再".toSet()
+
+        /** 音效包内容变化（下载完成 / 目录切换）时置脏，所有实例下次都会重建索引。 */
+        @Volatile
+        private var indexDirty = true
+
+        fun markDirty() {
+            indexDirty = true
+        }
     }
 }

@@ -122,6 +122,8 @@ object SoundPackManager {
 
     fun invalidateNameIndex() {
         nameIndex = null
+        // 音效包内容变了，本地匹配的倒排索引也要重建，否则新下载的音效匹配不到
+        runCatching { LocalSoundMatcher.markDirty() }
     }
 
     /** 供其他模块复用同一套名字归一规则（本地关键词匹配也按这个对齐）。 */
