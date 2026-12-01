@@ -25,6 +25,7 @@ object AloudSoundPaths {
 
     data class Status(val path: String, val writable: Boolean, val fromPicker: Boolean)
 
+    @Synchronized
     fun root(): File {
         resolved?.let { return it }
         val candidates = buildList {

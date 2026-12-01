@@ -54,12 +54,14 @@ class AloudSoundEngine(
      * 让起播后立刻有音效可用；再把重活（目录迁移、音效名索引、音乐库扫描、本地匹配索引）
      * 放到后面跑，不拖起播。
      */
-    fun attach(bookUrl: String?, chapterIndex: Int) {
+    fun attach(bookUrl: String?, chapterIndex: Int, segments: List<String> = emptyList()) {
         if (attached) detach()
         this.bookUrl = bookUrl
         this.chapterIndex = chapterIndex
         attached = true
-        chapterSegments = emptyList()
+        // 必须带上章节段落：AI 音效编排只认 chapterSegments，为空时 requestTimeline 直接跳过，
+        // 表现为「开了 AI 匹配却从不生成时间线」。
+        chapterSegments = segments
 
         setupJob = scope.launch {
             val ruleMode = SoundRuleMode.of(AppConfig.aloudSoundRuleMode)
@@ -96,6 +98,10 @@ class AloudSoundEngine(
             )
 
             // 第二段：重活。索引类工作都有幂等缓存，只有内容变化后才会真正重建。
+            // 首次挂载要建上万个文件的索引，先让起播与首段合成稳定下来再动手，
+            // 避免用户刚点朗读就看到掉帧。
+            kotlinx.coroutines.delay(1500)
+            if (!attached) return@launch
             runCatching { AloudSoundPaths.migrateFromPrivate() }
                 .onFailure { AppLog.put("音效目录迁移失败", it) }
             runCatching { SoundPackManager.warmUpIndex() }
@@ -116,7 +122,11 @@ class AloudSoundEngine(
         if (segments.isNotEmpty()) chapterSegments = segments
         // 朗读每个段落都会调用本方法：同一章内不重做任何播放动作，
         // 否则配乐会跟着每一段从头开始。
-        if (!changed) return
+        if (!changed) {
+            // 章节没变但此前没有段落（挂载时未传），这里补一次 AI 编排
+            if (chapterSegments.isNotEmpty() && timeline == null) requestTimeline()
+            return
+        }
         this.chapterIndex = chapterIndex
         val url = bookUrl
         timeline = if (url.isNullOrBlank()) null else AiSoundTimelineHelper.loadCached(url, chapterIndex)

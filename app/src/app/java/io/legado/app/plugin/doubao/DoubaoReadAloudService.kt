@@ -579,7 +579,7 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
         // 每次开始朗读允许重新尝试一次自动选音（新角色可能刚被发现）
         voiceAssignAttemptedKey = null
         upReadAloudLoading(true)
-        soundEngine.attach(ReadBook.book?.bookUrl, currentChapterIndex)
+        soundEngine.attach(ReadBook.book?.bookUrl, currentChapterIndex, contentList)
         playCurrentParagraph()
         scheduleStoryboardPrefetch()
     }

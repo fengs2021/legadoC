@@ -70,9 +70,13 @@ class LocalSoundMatcher {
 
     private fun buildFileIndex(): Map<String, File> {
         val result = HashMap<String, File>()
+        var visited = 0
         SoundPackManager.packs().forEach { pack ->
             if (pack.id == "bgm") return@forEach
             pack.files.forEach { relative ->
+                // 上万次 stat，分批让出 CPU，避免与主线程抢资源造成掉帧
+                visited++
+                if (visited % 400 == 0) Thread.yield()
                 val file = SoundPackManager.localFile(pack, relative)
                 if (!file.isFile || file.length() <= 0) return@forEach
                 val name = SoundPackManager.nameKey(
@@ -95,18 +99,17 @@ class LocalSoundMatcher {
         while (i < chars) {
             val ch = text[i]
             if (ch in STOP) { i++; continue }
-            val single = ch.toString()
-            val two = if (i + 1 < chars) text.substring(i, i + 2) else ""
-            if (two.isNotEmpty() && two in keywordIndex) {
-                keywordIndex[two]?.forEach { hit ->
+            // 关键词库里绝大多数是 2 字词，但也有近 6000 条 3~19 字的长词；
+            // 只查 1~2 字会让这些长词永远匹配不到，命中率被严重压低。
+            for (len in 1..MAX_KEYWORD_LEN) {
+                if (i + len > chars) break
+                val candidate = text.substring(i, i + len)
+                val names = keywordIndex[candidate] ?: continue
+                // 长词更有指向性，权重随长度提高
+                val weight = if (len >= 4) 4 else if (len == 3) 3 else if (len == 2) 2 else 1
+                names.forEach { hit ->
                     val key = SoundPackManager.nameKey(hit.name)
-                    hits[key] = (hits[key] ?: 0) + 2
-                }
-            }
-            if (single in keywordIndex) {
-                keywordIndex[single]?.forEach { hit ->
-                    val key = SoundPackManager.nameKey(hit.name)
-                    hits[key] = (hits[key] ?: 0) + 1
+                    hits[key] = (hits[key] ?: 0) + weight
                 }
             }
             i++
@@ -133,6 +136,9 @@ class LocalSoundMatcher {
         const val TAG = "音效"
         const val COOLDOWN_MS = 6000L
         const val MIN_SCORE = 3
+
+        /** 关键词最长长度：库里最长 19 字，按 6 字截断覆盖绝大多数长词且不至于太慢 */
+        const val MAX_KEYWORD_LEN = 6
         val STOP: Set<Char> = "的了是一不有着我你他她它们在这那上下中大小多少个把被让给对从向到过还很就都要会能可所只又再".toSet()
 
         /** 音效包内容变化（下载完成 / 目录切换）时置脏，所有实例下次都会重建索引。 */
