@@ -31,6 +31,7 @@ class AloudSoundPrefFragment : PreferenceFragment() {
         initSoundPackEntry()
         initSoundPromptEntry()
         initSoundValueEntries()
+        initRuleModeEntry()
         initSoundDirEntry()
         initSoundPreviewEntries()
         initBgmDirEntry()
@@ -289,6 +290,17 @@ class AloudSoundPrefFragment : PreferenceFragment() {
         }
 
         /** 音量与分析字数是数值项：点击直接弹输入框，避免只有滑块、看不出点没点上。 */
+        /** 音效替换档位：下拉选择关闭 / 普通音效 / 全部音效，摘要显示当前档位。 */
+        private fun initRuleModeEntry() {
+            val preference = findPreference<androidx.preference.ListPreference>("aloudSoundRuleMode")
+                ?: return
+            preference.summary = io.legado.app.help.sound.SoundRuleMode.of(preference.value).title
+            preference.setOnPreferenceChangeListener { pref, newValue ->
+                pref.summary = io.legado.app.help.sound.SoundRuleMode.of(newValue as? String).title
+                true
+            }
+        }
+
         private fun initSoundValueEntries() {
             bindIntPreference("aloudSoundEffectVolume", R.string.aloud_sound_effect_volume, 0..100, 80)
             bindIntPreference(
