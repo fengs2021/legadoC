@@ -23,6 +23,13 @@ object SoundRuleEngine {
     private const val TITLE_MARK = "<<标题>>"
     private val compiledCache = ConcurrentHashMap<String, Regex>()
 
+    /**
+     * 每条规则的字面量关键字（从正则里抽最长的几段中文/字母数字）。
+     * 段落里一个都不出现时直接跳过该规则——973 条规则逐个跑正则是首次朗读卡 700ms 的主因，
+     * 预筛后绝大多数规则一次字符串查找就能排除。
+     */
+    private val quickKeyCache = ConcurrentHashMap<String, List<String>>()
+
     data class EffectCue(val offset: Int, val effectName: String)
 
     data class Result(
@@ -67,6 +74,11 @@ object SoundRuleEngine {
         var applied = 0
         rules.forEach { rule ->
             if (rule.pattern.isBlank()) return@forEach
+            // 字面量预筛：段落里不含规则里的任何固定片段就跳过，省掉一次正则执行
+            val keys = quickKeys(rule.pattern)
+            if (keys.isNotEmpty() && keys.none { current.contains(it, ignoreCase = true) }) {
+                return@forEach
+            }
             val startedAt = System.currentTimeMillis();
             val replaced = runCatching {
                 if (rule.isRegex) {
@@ -107,6 +119,35 @@ object SoundRuleEngine {
      */
     private fun stripTitleSegments(text: String): String =
         text.replace(TITLE_MARK, "")
+
+    private fun quickKeys(pattern: String): List<String> =
+        quickKeyCache.getOrPut(pattern) {
+            runCatching {
+                Regex("[\\u4e00-\\u9fa5A-Za-z0-9]{2,}")
+                    .findAll(pattern)
+                    .map { it.value }
+                    .sortedByDescending { it.length }
+                    .take(4)
+                    .toList()
+            }.getOrDefault(emptyList())
+        }
+
+    /** 后台预热当前档位规则的正则，避免首次朗读时集中编译。 */
+    fun warmUpRules() {
+        val mode = currentMode()
+        if (mode == SoundRuleMode.OFF) return
+        sourcesFor(mode).forEach { source ->
+            SoundRuleStore.enabledRules(source).forEach { rule ->
+                if (rule.isRegex && rule.pattern.isNotBlank()) {
+                    runCatching {
+                        compiledCache.getOrPut(rule.pattern) { Regex(rule.pattern) }
+                    }
+                }
+                quickKeys(rule.pattern)
+            }
+        }
+        ReadAloudDebugLog.add("音效", "规则预热完成：正则 " + compiledCache.size + " 条")
+    }
 
     /** 抽出标记并删除它们，同时把位置换算成删除后的偏移。 */
     private fun extract(text: String): Result {

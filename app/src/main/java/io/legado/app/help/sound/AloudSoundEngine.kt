@@ -112,6 +112,9 @@ class AloudSoundEngine(
                 runCatching { SoundPackManager.warmUpIndex() }
                     .onFailure { AppLog.put("音效名索引构建失败", it) }
             }
+            // 规则正则与预筛关键字在后台预热，避免首次朗读时集中编译（实测首次 700ms）
+            runCatching { SoundRuleEngine.warmUpRules() }
+                .onFailure { AppLog.put("音效规则预热失败", it) }
             if (!attached) return@launch
             applyTimeline()
             ensureBgmPlayable(chapterIndex)

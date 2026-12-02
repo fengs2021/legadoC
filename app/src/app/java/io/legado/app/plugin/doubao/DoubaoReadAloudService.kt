@@ -663,13 +663,14 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
             return
         }
         upReadAloudLoading(true)
-        // 音效替换规则：先把正文过一遍规则链，标记位置抽出成 cue，念的是去掉标记的文本
-        val ruleResult = io.legado.app.help.tts.AloudPerfProbe.measure("段.规则替换") {
-            applySoundRules(text)
-        }
-        val speakText = ruleResult.first
-        val ruleCues = ruleResult.second
         synthJob = scope.launch {
+            // 音效替换规则跑一次要几百毫秒（上千条正则），必须在 IO 线程做；
+            // 以前放在 play() 主线程同步执行，实测 706ms，直接把首段起播卡住。
+            val ruleResult = io.legado.app.help.tts.AloudPerfProbe.measure("段.规则替换") {
+                applySoundRules(text)
+            }
+            val speakText = ruleResult.first
+            val ruleCues = ruleResult.second
             val splitStart = android.os.SystemClock.uptimeMillis()
             val chunks = buildChunks(speakText).filter { it.text.isNotBlank() }
             val splitCost = android.os.SystemClock.uptimeMillis() - splitStart
