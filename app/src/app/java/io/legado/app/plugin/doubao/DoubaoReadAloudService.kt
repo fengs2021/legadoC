@@ -567,21 +567,32 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
     }
 
     override fun play() {
-        exoPlayer.stop()
-        applyPlaybackRate()
-        if (!requestFocus()) return
+        // 卡顿探针：主线程停顿监控 + 每一步耗时，日志里搜「[卡顿]」即可
+        io.legado.app.help.tts.AloudPerfProbe.startStallMonitor()
+        io.legado.app.help.tts.AloudPerfProbe.measure("play.exoPlayer.stop") { exoPlayer.stop() }
+        io.legado.app.help.tts.AloudPerfProbe.measure("play.applyPlaybackRate") {
+            applyPlaybackRate()
+        }
+        val focused = io.legado.app.help.tts.AloudPerfProbe.measure("play.requestFocus") {
+            requestFocus()
+        }
+        if (!focused) return
         if (contentList.isEmpty()) {
             AppLog.putDebug("豆包 朗读列表为空")
             nextChapter()
             return
         }
-        super.play()
+        io.legado.app.help.tts.AloudPerfProbe.measure("play.super.play") { super.play() }
         // 每次开始朗读允许重新尝试一次自动选音（新角色可能刚被发现）
         voiceAssignAttemptedKey = null
-        upReadAloudLoading(true)
-        soundEngine.attach(ReadBook.book?.bookUrl, currentChapterIndex, contentList)
-        playCurrentParagraph()
-        scheduleStoryboardPrefetch()
+        io.legado.app.help.tts.AloudPerfProbe.measure("play.loading") { upReadAloudLoading(true) }
+        io.legado.app.help.tts.AloudPerfProbe.measure("play.attachSound") {
+            soundEngine.attach(ReadBook.book?.bookUrl, currentChapterIndex, contentList)
+        }
+        io.legado.app.help.tts.AloudPerfProbe.measure("play.firstParagraph") { playCurrentParagraph() }
+        io.legado.app.help.tts.AloudPerfProbe.measure("play.schedulePrefetch") {
+            scheduleStoryboardPrefetch()
+        }
     }
 
     override fun playStop() {
@@ -653,11 +664,18 @@ class DoubaoReadAloudService : BaseReadAloudService(), Player.Listener {
         }
         upReadAloudLoading(true)
         // 音效替换规则：先把正文过一遍规则链，标记位置抽出成 cue，念的是去掉标记的文本
-        val ruleResult = applySoundRules(text)
+        val ruleResult = io.legado.app.help.tts.AloudPerfProbe.measure("段.规则替换") {
+            applySoundRules(text)
+        }
         val speakText = ruleResult.first
         val ruleCues = ruleResult.second
         synthJob = scope.launch {
+            val splitStart = android.os.SystemClock.uptimeMillis()
             val chunks = buildChunks(speakText).filter { it.text.isNotBlank() }
+            val splitCost = android.os.SystemClock.uptimeMillis() - splitStart
+            if (splitCost >= 60L) {
+                ReadAloudDebugLog.add("卡顿", "段.切分 耗时 " + splitCost + "ms（后台）")
+            }
             val hits = chunks.count { cachedAudioFile(it.text, it.voiceId) != null }
             probe("段开始：nowSpeak=" + nowSpeak + " 片段=" + chunks.size + " 缓存命中=" + hits + " 需合成=" + (chunks.size - hits))
             val synthStart = System.currentTimeMillis()

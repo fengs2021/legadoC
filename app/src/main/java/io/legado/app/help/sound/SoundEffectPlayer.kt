@@ -17,7 +17,9 @@ import java.io.File
 class SoundEffectPlayer {
 
     private val soundIds = HashMap<String, Int>()      // ruleId -> soundId
-    private val adhocIds = HashMap<String, Int>()      // 文件路径 -> soundId（AI 时间线用）
+    private val adhocIds = LinkedHashMap<String, Int>()  // 文件路径 -> soundId（AI 时间线用）
+    /** 时间线音效最多同时驻留多少个样本；超出按加载顺序卸载，避免 SoundPool 只加不减把内存吃满 */
+    private val adhocLimit = 32
     private val adhocReady = HashSet<String>()         // 已加载完成、可立即播放的路径
     private val adhocLoading = HashMap<Int, String>()  // sampleId -> 路径（加载中）
     private val pendingPlay = HashMap<String, Float>() // 路径 -> 待播音量（加载完成后补播）
@@ -89,6 +91,17 @@ class SoundEffectPlayer {
     /**
      * 预加载一批音频文件（AI 时间线用到的音效），让触发时不再等待加载。
      */
+    private fun trimAdhoc() {
+        while (adhocIds.size > adhocLimit) {
+            val eldest = adhocIds.entries.iterator()
+            if (!eldest.hasNext()) break
+            val entry = eldest.next()
+            eldest.remove()
+            runCatching { soundPool.unload(entry.value) }
+            adhocLoading.remove(entry.value)
+        }
+    }
+
     fun preloadFiles(files: List<File>) {
         files.forEach { file ->
             val path = file.absolutePath
@@ -97,10 +110,12 @@ class SoundEffectPlayer {
                 val sampleId = soundPool.load(path, 1)
                 adhocIds[path] = sampleId
                 adhocLoading[sampleId] = path
+                trimAdhoc()
             }.onFailure {
                 AppLog.put("音效预加载失败：" + path, it)
             }
         }
+        trimAdhoc()
     }
 
     /** 直接播放一个音频文件（AI 时间线触发），与规则音效互不影响。 */

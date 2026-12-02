@@ -321,12 +321,16 @@ class AloudSoundEngine(
             log("规则音效就绪：段=" + segmentIndex + " 数量=" + fromRules.size)
         }
         if (SoundRuleMode.of(AppConfig.aloudSoundRuleMode) != SoundRuleMode.OFF) {
-            runCatching { soundEffect.onText(text) }
-                .onFailure { AppLog.put("音效触发异常", it) }
-            fireCuesUpTo(0)
+            io.legado.app.help.tts.AloudPerfProbe.measure("音效.规则触发") {
+                runCatching { soundEffect.onText(text) }
+                    .onFailure { AppLog.put("音效触发异常", it) }
+            }
+            io.legado.app.help.tts.AloudPerfProbe.measure("音效.触发cue") { fireCuesUpTo(0) }
             if (pendingCues.isEmpty()) {
                 // 没有 AI 时间线：走本地关键词匹配，保证开关打开就能听到声音
-                val hit = runCatching { localMatcher.match(text.orEmpty()) }.getOrNull()
+                val hit = io.legado.app.help.tts.AloudPerfProbe.measure("音效.本地匹配") {
+                    runCatching { localMatcher.match(text.orEmpty()) }.getOrNull()
+                }
                 if (hit != null) {
                     val volume = (AppConfig.aloudSoundEffectVolume / 100f).coerceIn(0f, 1f)
                     soundEffect.playFile(hit.first, volume)
