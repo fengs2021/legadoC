@@ -51,6 +51,12 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference
+            android:key="clearLog"
+            android:title="@string/clear_log"
+            android:summary="@string/clear_log_summary"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
             android:key="logShownModules"
             android:summary="@string/log_shown_modules_s"
             android:title="@string/log_shown_modules_t"

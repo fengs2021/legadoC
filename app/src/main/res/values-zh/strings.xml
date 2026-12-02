@@ -2808,4 +2808,8 @@
     <string name="aloud_sound_rule_mode_summary">关闭 / 普通音效（基础替换规则）/ 全部音效（含章节转场衔接音效）</string>
     <string name="aloud_sound_cue_offset">音效偏移字数</string>
     <string name="aloud_sound_cue_offset_summary">正值让音效延后这么多字触发，负值提前；0 按标记位置</string>
+    <string name="clear_log">清除日志</string>
+    <string name="clear_log_summary">清空普通日志、朗读日志与卡顿日志文件，方便从头复现</string>
+    <string name="clear_log_confirm">将清空普通日志、朗读日志和卡顿日志文件，之后重新开始记录。</string>
+    <string name="clear_log_done">日志已清空</string>
 </resources>

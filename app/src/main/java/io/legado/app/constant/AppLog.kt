@@ -10,6 +10,18 @@ import java.io.File
 object AppLog {
 
     private const val AI_LOG_PREFIX = "[AI]"
+
+    /**
+     * 内存里最多保留多少条。
+     *
+     * 以前没有上限：长时间朗读 + 卡顿堆栈探针会把日志堆到上十万条，
+     * 384MB 堆被吃满后连 8 字节都分配不出来（点「显示日志」直接 OOM）。
+     */
+    private const val MAX_LOGS = 3000
+
+    /** 一次多丢一些，避免每次 put 都做 O(n) 的头部删除 */
+    private const val TRIM_BATCH = 500
+
     private val mLogs = arrayListOf<Entry>()
     private val logFile: File by lazy { File(appCtx.filesDir, "app.log") }
 
@@ -40,7 +52,7 @@ object AppLog {
     fun logsForView(shownModules: Set<String>): List<Entry> {
         return synchronized(this) {
             mLogs.filter { shownModules.contains(it.module.name) }
-        }
+        }.takeLast(MAX_LOGS)
     }
 
     @Synchronized
@@ -54,8 +66,9 @@ object AppLog {
         if (toast) {
             appCtx.toastOnUi(message)
         }
-        if (mLogs.size > 100) {
-            mLogs.removeLastOrNull()
+        // 成批裁剪，避免每条日志都做一次 O(n) 的尾部删除
+        if (mLogs.size >= MAX_LOGS) {
+            repeat(TRIM_BATCH.coerceAtMost(mLogs.size)) { mLogs.removeAt(mLogs.lastIndex) }
         }
         if (throwable == null) {
             LogUtils.d("AppLog", message)

@@ -77,6 +77,7 @@ class AboutFragment : PreferenceFragmentCompat() {
             "showLog" -> showDialogFragment<AppLogDialog>()
             "saveLog" -> saveLog()
             "logShownModules" -> showLogShownModulesDialog()
+            "clearLog" -> clearAllLogs()
             "createHeapDump" -> createHeapDump()
         }
         return super.onPreferenceTreeClick(preference)
@@ -190,6 +191,20 @@ class AboutFragment : PreferenceFragmentCompat() {
             appCtx.toastOnUi("已保存至备份目录")
         }.onError {
             AppLog.put("保存崩溃日志出错\n${it.localizedMessage}", it, true)
+        }
+    }
+
+    /** 一键清空日志：普通日志、朗读日志、卡顿探针文件都清掉，便于从头复现。 */
+    private fun clearAllLogs() {
+        alert(getString(R.string.clear_log)) {
+            setMessage(getString(R.string.clear_log_confirm))
+            positiveButton(R.string.ok) {
+                AppLog.clear()
+                io.legado.app.help.tts.ReadAloudDebugLog.clear()
+                io.legado.app.help.tts.AloudPerfProbe.clearLogFile()
+                toastOnUi(R.string.clear_log_done)
+            }
+            negativeButton(R.string.cancel)
         }
     }
 

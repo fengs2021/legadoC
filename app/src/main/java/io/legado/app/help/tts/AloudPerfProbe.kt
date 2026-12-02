@@ -62,6 +62,12 @@ object AloudPerfProbe {
 
     private var lastFrameNanos = 0L
 
+    /** 清空卡顿日志文件（设置页「清除日志」调用）。 */
+    fun clearLogFile() {
+        runCatching { logFile.delete() }
+        record("日志已清空，开始新一轮收集")
+    }
+
     fun <T> measure(tag: String, block: () -> T): T {
         val start = SystemClock.uptimeMillis()
         try {

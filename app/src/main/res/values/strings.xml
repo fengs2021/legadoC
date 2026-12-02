@@ -2976,4 +2976,8 @@
     <string name="aloud_sound_rule_mode_summary">Off / normal effects (base rules) / all effects (includes chapter transition cues)</string>
     <string name="aloud_sound_cue_offset">Sound cue offset (chars)</string>
     <string name="aloud_sound_cue_offset_summary">Positive delays cues by this many characters, negative fires earlier; 0 follows the marker</string>
+    <string name="clear_log">Clear logs</string>
+    <string name="clear_log_summary">Clear app log, read-aloud log and the stall log file to start a fresh capture</string>
+    <string name="clear_log_confirm">This clears the app log, read-aloud log and the stall log file, then starts recording again.</string>
+    <string name="clear_log_done">Logs cleared</string>
 </resources>
