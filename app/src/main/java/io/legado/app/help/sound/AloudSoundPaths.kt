@@ -63,6 +63,8 @@ object AloudSoundPaths {
 
     fun invalidate() {
         resolved = null
+        // 换了目录，已下载文件清单失效；下次朗读前会由下载流程或挂载重建
+        SoundFileCache.invalidate()
     }
 
     /** 把 SAF tree uri 还原成真实路径：primary 映射到主存储，其他卷映射到 /storage/<卷>。 */

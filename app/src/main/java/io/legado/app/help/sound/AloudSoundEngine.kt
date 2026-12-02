@@ -104,8 +104,14 @@ class AloudSoundEngine(
             if (!attached) return@launch
             runCatching { AloudSoundPaths.migrateFromPrivate() }
                 .onFailure { AppLog.put("音效目录迁移失败", it) }
-            runCatching { SoundPackManager.warmUpIndex() }
-                .onFailure { AppLog.put("音效名索引构建失败", it) }
+            // 只读磁盘清单建索引（毫秒级）；清单缺失说明还没扫过，交给后台重建。
+            if (SoundFileCache.snapshot() == null) {
+                log("音效文件清单缺失，本次不建索引，已转后台重建")
+                SoundPackManager.rebuildFileCache()
+            } else {
+                runCatching { SoundPackManager.warmUpIndex() }
+                    .onFailure { AppLog.put("音效名索引构建失败", it) }
+            }
             if (!attached) return@launch
             applyTimeline()
             ensureBgmPlayable(chapterIndex)

@@ -33,6 +33,12 @@ class LocalSoundMatcher {
 
     fun build() {
         if (built && !indexDirty) return
+        // 没有文件清单就直接放弃本次构建：扫描只在「下载完成 / 切换目录」时做，
+        // 朗读路径上绝不做盘扫描（那会让首次点朗读卡死）。
+        if (SoundFileCache.snapshot() == null) {
+            ReadAloudDebugLog.add(TAG, "文件清单尚未就绪，本次不建索引")
+            return
+        }
         val entries = SoundLibraryIndex.entries()
         val files = buildFileIndex()
         if (entries.isEmpty() || files.isEmpty()) {
@@ -68,25 +74,11 @@ class LocalSoundMatcher {
         indexDirty = false
     }
 
-    private fun buildFileIndex(): Map<String, File> {
-        val result = HashMap<String, File>()
-        var visited = 0
-        SoundPackManager.packs().forEach { pack ->
-            if (pack.id == "bgm") return@forEach
-            pack.files.forEach { relative ->
-                // 上万次 stat，分批让出 CPU，避免与主线程抢资源造成掉帧
-                visited++
-                if (visited % 400 == 0) Thread.yield()
-                val file = SoundPackManager.localFile(pack, relative)
-                if (!file.isFile || file.length() <= 0) return@forEach
-                val name = SoundPackManager.nameKey(
-                    relative.substringAfterLast('/').substringBeforeLast('.')
-                )
-                if (name.isNotEmpty() && !result.containsKey(name)) result[name] = file
-            }
-        }
-        return result
-    }
+    /**
+     * 直接复用 [SoundPackManager] 的名字索引（它已经走磁盘清单，零 stat）。
+     * 以前这里自己再扫一遍全部条目，等于把同一件事做了两次。
+     */
+    private fun buildFileIndex(): Map<String, File> = SoundPackManager.filesByName()
 
     /** 返回本段应当播放的音效文件；没有合适的不返回。 */
     fun match(text: String): Pair<File, String>? {

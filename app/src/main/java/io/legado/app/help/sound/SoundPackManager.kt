@@ -22,6 +22,9 @@ import java.util.concurrent.ConcurrentHashMap
 object SoundPackManager {
 
     private const val MANIFEST_ASSET = "sound_pack_manifest.json"
+
+    /** 配乐包不参与音效名索引 */
+    private const val BGM_PACK_ID = "bgm"
     private const val DOWNLOAD_CONCURRENCY = 3
     private const val TAG = "音效"
     /** 单个音效文件平均大小，仅用于估算剩余体积 */
@@ -102,17 +105,71 @@ object SoundPackManager {
     private fun index(): Map<String, File> {
         nameIndex?.let { return it }
         val map = HashMap<String, File>()
-        packs().forEach { pack ->
-            pack.files.forEach { relative ->
-                val file = localFile(pack, relative)
-                if (!file.isFile || file.length() <= 0) return@forEach
-                val bare = relative.substringAfterLast('/').substringBeforeLast('.')
-                val key = normalizeName(bare)
-                if (key.isNotEmpty()) map.putIfAbsent(key, file)
+        val snapshot = SoundFileCache.snapshot()
+        if (snapshot != null) {
+            // 有清单：直接拼路径，不做 stat（这是朗读时唯一会走的路径）
+            packs().forEach { pack ->
+                if (pack.id == BGM_PACK_ID) return@forEach
+                val relatives = snapshot[pack.id] ?: return@forEach
+                relatives.forEach { relative ->
+                    val key = normalizeName(
+                        relative.substringAfterLast('/').substringBeforeLast('.')
+                    )
+                    if (key.isNotEmpty()) {
+                        map.putIfAbsent(key, localFile(pack, relative))
+                    }
+                }
             }
+        } else {
+            // 没有清单才扫一次，并顺手写盘；之后朗读都走上面的快路径
+            val collected = HashMap<String, MutableList<String>>()
+            packs().forEach { pack ->
+                if (pack.id == BGM_PACK_ID) return@forEach
+                pack.files.forEach { relative ->
+                    val file = localFile(pack, relative)
+                    if (!file.isFile || file.length() <= 0) return@forEach
+                    collected.getOrPut(pack.id) { mutableListOf() }.add(relative)
+                    val key = normalizeName(
+                        relative.substringAfterLast('/').substringBeforeLast('.')
+                    )
+                    if (key.isNotEmpty()) map.putIfAbsent(key, file)
+                }
+            }
+            SoundFileCache.save(collected)
         }
         nameIndex = map
         return map
+    }
+
+    /** 朗读侧按名字取文件的快照（不含配乐包）。 */
+    fun filesByName(): Map<String, File> = index()
+
+    /**
+     * 重新扫描已下载文件并覆写清单。
+     * 只在「下载完成」与「切换音效目录」之后调用，绝不在朗读路径上调用。
+     */
+    fun rebuildFileCache(onDone: (() -> Unit)? = null) {
+        downloadScope.launch(Dispatchers.IO) {
+            runCatching {
+                val collected = HashMap<String, MutableList<String>>()
+                packs().forEach { pack ->
+                    if (pack.id == BGM_PACK_ID) return@forEach
+                    pack.files.forEach { relative ->
+                        val file = localFile(pack, relative)
+                        if (file.isFile && file.length() > 0) {
+                            collected.getOrPut(pack.id) { mutableListOf() }.add(relative)
+                        }
+                    }
+                }
+                SoundFileCache.save(collected)
+                invalidateNameIndex()
+                ReadAloudDebugLog.add(
+                    "音效",
+                    "文件清单已更新：" + collected.values.sumOf { it.size } + " 个文件"
+                )
+            }.onFailure { AppLog.put("音效文件清单重建失败", it) }
+            onDone?.invoke()
+        }
     }
 
     /** 供挂载时预热，避免首次触发音效时在主路径上扫盘。 */
@@ -201,7 +258,8 @@ object SoundPackManager {
                 delay(60)
                 progressMap[packId] = PackProgress(packId, done.coerceAtMost(pack.total), pack.total, true, failed)
             }
-            invalidateNameIndex()
+            // 下载结束就把文件清单重算一次：之后朗读直接读清单，不再扫盘
+            rebuildFileCache()
             // 结束以磁盘实测为准：rename 失败、权限不足等情况不会虚报完成
             val actual = pack.files.count { relative ->
                 val file = localFile(pack, relative)
