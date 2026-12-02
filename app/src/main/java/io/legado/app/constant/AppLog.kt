@@ -22,6 +22,9 @@ object AppLog {
     /** 一次多丢一些，避免每次 put 都做 O(n) 的头部删除 */
     private const val TRIM_BATCH = 500
 
+    /** 落盘日志上限 1MB，超出后只保留最近的 500 行，避免无限增长 */
+    private const val MAX_LOG_FILE_BYTES = 1024L * 1024L
+
     private val mLogs = arrayListOf<Entry>()
     private val logFile: File by lazy { File(appCtx.filesDir, "app.log") }
 
@@ -146,8 +149,20 @@ object AppLog {
         put(message, throwable, module = module)
     }
 
+    private fun rotateIfNeeded() {
+        runCatching {
+            if (logFile.length() <= MAX_LOG_FILE_BYTES) return
+            val tail = logFile.readLines(Charsets.UTF_8).takeLast(500)
+            logFile.writeText(tail.joinToString("\n") + "\n", Charsets.UTF_8)
+        }
+    }
+
+    private var persistCounter = 0
+
     private fun persist(log: Entry) {
         runCatching {
+            // 每 50 条检查一次文件大小，避免每条都 stat
+            if (++persistCounter % 50 == 0) rotateIfNeeded()
             val message = Base64.encodeToString(log.message.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
             val stack = log.throwable?.stackTraceToString()?.let {
                 Base64.encodeToString(it.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)

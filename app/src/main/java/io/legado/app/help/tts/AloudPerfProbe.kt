@@ -46,6 +46,9 @@ object AloudPerfProbe {
 
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
+    /** 探针文件上限 512KB，超出后只保留最近 400 行 */
+    private const val MAX_FILE_BYTES = 512L * 1024L
+
     /**
      * 卡顿日志三路输出：
      * 1. 系统日志（模块「性能/线程/EventBus」），可在日志面板勾选并导出；

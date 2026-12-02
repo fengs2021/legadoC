@@ -131,67 +131,71 @@ class AboutFragment : PreferenceFragmentCompat() {
         showDialogFragment(TextDialog(title, mdText, TextDialog.Mode.MD))
     }
 
-    /** 保存普通日志：把普通日志弹窗当前勾选模块过滤后的日志导出为 TXT 到备份目录 */
-    private fun saveLog() {
-        Coroutine.async {
-            val backupPath = AppConfig.backupPath ?: let {
-                appCtx.toastOnUi("未设置备份目录")
-                return@async
+    private enum class SaveKind { NORMAL, CRASH }
+
+    private var pendingSaveKind: SaveKind? = null
+    private var pendingSaveText: String? = null
+
+    /** 系统文件选择器：保存位置由用户决定，不再依赖「备份目录」设置。 */
+    private val saveLogLauncher =
+        registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")
+        ) { uri ->
+            val text = pendingSaveText
+            val kind = pendingSaveKind
+            pendingSaveText = null
+            pendingSaveKind = null
+            if (uri == null || text == null) return@registerForActivityResult
+            runCatching {
+                appCtx.contentResolver.openOutputStream(uri)?.use {
+                    it.write(text.toByteArray(Charsets.UTF_8))
+                } ?: error("无法写入所选文件")
+            }.onSuccess {
+                appCtx.toastOnUi(if (kind == SaveKind.CRASH) "崩溃日志已保存" else "日志已保存")
+            }.onFailure {
+                AppLog.put("保存日志出错\n${it.localizedMessage}", it, true)
+                appCtx.toastOnUi("保存失败：${it.localizedMessage}")
             }
-            val logs = AppLog.logsForView(AppConfig.logShownModules)
-            if (logs.isEmpty()) {
-                appCtx.toastOnUi("当前没有可保存的日志，请先在普通日志模块中勾选")
-                return@async
-            }
-            val doc = FileDoc.fromUri(Uri.parse(backupPath), true)
-            val fileName = "app-log-" + SimpleDateFormat(
-                "yyyyMMdd-HHmmss", Locale.getDefault()
-            ).format(Date()) + ".txt"
-            doc.find(fileName)?.delete()
-            doc.createFileIfNotExist(fileName).openOutputStream().getOrNull()?.use {
-                it.write(AppLog.formatLogs(logs).toByteArray(Charsets.UTF_8))
-            } ?: error("无法创建日志文件")
-            appCtx.toastOnUi("已保存至备份目录")
-        }.onError {
-            AppLog.put("保存日志出错\n${it.localizedMessage}", it, true)
         }
+
+    private fun logFileName(prefix: String): String =
+        prefix + "-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault())
+            .format(Date()) + ".txt"
+
+    /** 保存普通日志：先按勾选模块拼好文本，再调系统选择器让用户选位置。 */
+    private fun saveLog() {
+        val logs = AppLog.logsForView(AppConfig.logShownModules)
+        if (logs.isEmpty()) {
+            appCtx.toastOnUi("当前没有可保存的日志，请先在普通日志模块中勾选")
+            return
+        }
+        pendingSaveText = AppLog.formatLogs(logs)
+        pendingSaveKind = SaveKind.NORMAL
+        appCtx.toastOnUi("请选择保存位置")
+        saveLogLauncher.launch(logFileName("app-log"))
     }
 
-    /** 保存崩溃日志：把崩溃日志文件汇总导出为一个 TXT 到备份目录 */
+    /** 保存崩溃日志：汇总崩溃文件后同样走系统选择器。 */
     private fun saveCrashLog() {
-        Coroutine.async {
-            val backupPath = AppConfig.backupPath ?: let {
-                appCtx.toastOnUi("未设置备份目录")
-                return@async
-            }
-            val doc = FileDoc.fromUri(Uri.parse(backupPath), true)
-            val files = arrayListOf<FileDoc>()
-            appCtx.externalCacheDir
-                ?.getFile("crash")
-                ?.listFiles(FileFilter { it.isFile })
-                ?.forEach { files.add(FileDoc.fromFile(it)) }
-            doc.find("crash")
-                ?.list { !it.isDir }
-                ?.let { files.addAll(it) }
-            val crashLogs = files.sortedByDescending { it.name }.distinctBy { it.name }
-            if (crashLogs.isEmpty()) {
-                appCtx.toastOnUi("没有可保存的崩溃日志")
-                return@async
-            }
-            val text = crashLogs.joinToString("\n\n") { file ->
-                "${file.name}\n${file.readText()}"
-            }
-            val fileName = "crash-log-" + SimpleDateFormat(
-                "yyyyMMdd-HHmmss", Locale.getDefault()
-            ).format(Date()) + ".txt"
-            doc.find(fileName)?.delete()
-            doc.createFileIfNotExist(fileName).openOutputStream().getOrNull()?.use {
-                it.write(text.toByteArray(Charsets.UTF_8))
-            } ?: error("无法创建崩溃日志文件")
-            appCtx.toastOnUi("已保存至备份目录")
-        }.onError {
-            AppLog.put("保存崩溃日志出错\n${it.localizedMessage}", it, true)
+        val files = arrayListOf<FileDoc>()
+        appCtx.externalCacheDir
+            ?.getFile("crash")
+            ?.listFiles(FileFilter { it.isFile })
+            ?.forEach { files.add(FileDoc.fromFile(it)) }
+        appCtx.filesDir.getFile("crash")
+            .listFiles(FileFilter { it.isFile })
+            ?.forEach { files.add(FileDoc.fromFile(it)) }
+        val crashLogs = files.sortedByDescending { it.name }.distinctBy { it.name }
+        if (crashLogs.isEmpty()) {
+            appCtx.toastOnUi("没有可保存的崩溃日志")
+            return
         }
+        pendingSaveText = crashLogs.joinToString("\n\n") { file ->
+            file.name + "\n" + file.readText()
+        }
+        pendingSaveKind = SaveKind.CRASH
+        appCtx.toastOnUi("请选择保存位置")
+        saveLogLauncher.launch(logFileName("crash-log"))
     }
 
     /** 一键清空日志：普通日志、朗读日志、卡顿探针文件都清掉，便于从头复现。 */
