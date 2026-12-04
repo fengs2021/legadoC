@@ -23,6 +23,12 @@ object MihomoCore {
     const val MIXED_PORT = 7890
     private const val CONTROLLER_PORT = 9090
 
+    /**
+     * 订阅请求必须伪装成内核自己。
+     * 实测机场按 UA 放行：不带 UA 或带 ClashMetaForAndroid 一律 403，clash-verge / mihomo 才 200。
+     */
+    private const val SUBSCRIPTION_UA = "mihomo/1.19.34"
+
     @Volatile
     private var process: Process? = null
 
@@ -61,9 +67,19 @@ object MihomoCore {
                     .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
                     .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
                     .build()
-                val request = Request.Builder().url(subscriptionUrl).get().build()
+                val request = Request.Builder()
+                    .url(subscriptionUrl)
+                    .header("User-Agent", SUBSCRIPTION_UA)
+                    .get()
+                    .build()
                 val body = downloadClient.newCall(request).execute().use { response ->
-                    require(response.isSuccessful) { "订阅下载失败 HTTP " + response.code }
+                    require(response.isSuccessful) {
+                        when (response.code) {
+                            401, 403 -> "订阅被拒绝（HTTP " + response.code + "），链接可能已失效，请在机场重新复制订阅"
+                            404 -> "订阅地址不存在（HTTP 404）"
+                            else -> "订阅下载失败 HTTP " + response.code
+                        }
+                    }
                     response.body?.string().orEmpty()
                 }
                 require(body.isNotBlank()) { "订阅内容为空" }
