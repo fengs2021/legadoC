@@ -2814,7 +2814,9 @@
     <string name="clear_log_done">日志已清空</string>
     <string name="proxy_category">网络代理</string>
     <string name="proxy_enabled">启用代理</string>
-    <string name="proxy_enabled_summary">书源、更新检查、AI 请求等网络访问都从代理发出（WebView 内网页不受影响）</string>
+    <string name="proxy_enabled_summary">开启后只有白名单命中的地址走代理，其余直连；书源与 WebView 请求都按同一份白名单处理</string>
     <string name="proxy_url">代理地址</string>
     <string name="proxy_url_summary">格式：http://127.0.0.1:7890 或 socks5://127.0.0.1:1080；需要认证写成 http://用户名@密码@主机:端口</string>
+    <string name="proxy_whitelist">代理白名单</string>
+    <string name="proxy_whitelist_summary">一行一条，只有命中的地址才走代理；留空表示全部直连。支持 example.com（含子域）或 https://a.com/path 前缀</string>
 </resources>

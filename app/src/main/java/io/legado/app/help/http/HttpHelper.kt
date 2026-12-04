@@ -111,6 +111,22 @@ private val baseHttpClient: OkHttpClient by lazy {
             }
         }
     }
+    // 逐请求决定是否走代理：命中白名单才代理，其余直连
+    builder.proxySelector(object : java.net.ProxySelector() {
+        override fun select(uri: java.net.URI?): List<Proxy> {
+            val endpoint = ProxyPolicy.endpoint()
+            if (uri != null && endpoint != null && ProxyPolicy.shouldProxy(uri.toString())) {
+                return listOf(endpoint.proxy)
+            }
+            return listOf(Proxy.NO_PROXY)
+        }
+
+        override fun connectFailed(
+            uri: java.net.URI?,
+            sa: java.net.SocketAddress?,
+            ioe: java.io.IOException?
+        ) = Unit
+    })
     builder.addInterceptor(DecompressInterceptor)
     builder.build().apply {
         val okHttpName =
@@ -147,17 +163,11 @@ val okHttpClientManga by lazy {
 }
 
 /**
- * 全局客户端：开启代理设置后，所有走 OkHttp 的请求（书源、更新、AI）都经代理发出。
- *
- * 这里用 getter 而不是固定实例，改完设置立刻生效；未开启代理时直接返回基础客户端，
- * 零额外开销。
+ * 默认客户端。代理不在这里切换，而是由 client 上的 ProxySelector 按 URL 逐请求决定：
+ * 只有命中白名单的地址才走代理，其余全部直连（见 [ProxyPolicy]）。
  */
 val okHttpClient: OkHttpClient
-    get() {
-        val raw = if (AppConfig.proxyEnabled) AppConfig.proxyUrl.trim() else ""
-        if (raw.isBlank()) return baseHttpClient
-        return runCatching { getProxyClient(raw) }.getOrDefault(baseHttpClient)
-    }
+    get() = baseHttpClient
 
 /**
  * 缓存代理okHttp

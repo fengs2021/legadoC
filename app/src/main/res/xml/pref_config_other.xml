@@ -21,6 +21,13 @@
 
         <io.legado.app.lib.prefs.EditTextPreference
             android:defaultValue=""
+            android:key="proxyWhitelist"
+            android:summary="@string/proxy_whitelist_summary"
+            android:title="@string/proxy_whitelist"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.EditTextPreference
+            android:defaultValue=""
             android:key="proxyUrl"
             android:summary="@string/proxy_url_summary"
             android:title="@string/proxy_url"

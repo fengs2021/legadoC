@@ -1663,6 +1663,14 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         set(value) = appCtx.putPrefString(PreferKey.proxyUrl, value.trim())
 
     /**
+     * 代理白名单：一行一条，默认（空）表示**所有请求都直连**。
+     * 支持域名（example.com 含子域）或 URL 前缀（https://a.com/path）。
+     */
+    var proxyWhitelist: String
+        get() = appCtx.getPrefString(PreferKey.proxyWhitelist).orEmpty()
+        set(value) = appCtx.putPrefString(PreferKey.proxyWhitelist, value)
+
+    /**
      * 音效替换档位：关闭 / 普通音效 / 全部音效。
      * 替代原先的单开关，按 Z 阅读的三档语义区分「只跑普通规则」与「普通+衔接规则」。
      */
