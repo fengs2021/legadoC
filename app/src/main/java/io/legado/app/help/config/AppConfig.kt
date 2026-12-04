@@ -1666,6 +1666,16 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
      * 代理白名单：一行一条，默认（空）表示**所有请求都直连**。
      * 支持域名（example.com 含子域）或 URL 前缀（https://a.com/path）。
      */
+    /** 内建 mihomo 内核开关：开启后由 App 自己拉起内核，代理地址指向 127.0.0.1:7890 */
+    var mihomoEnabled: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.mihomoEnabled, false)
+        set(value) = appCtx.putPrefBoolean(PreferKey.mihomoEnabled, value)
+
+    /** 内建内核使用的订阅地址 */
+    var mihomoSubscription: String
+        get() = appCtx.getPrefString(PreferKey.mihomoSubscription).orEmpty().trim()
+        set(value) = appCtx.putPrefString(PreferKey.mihomoSubscription, value.trim())
+
     var proxyWhitelist: String
         get() = appCtx.getPrefString(PreferKey.proxyWhitelist).orEmpty()
         set(value) = appCtx.putPrefString(PreferKey.proxyWhitelist, value)

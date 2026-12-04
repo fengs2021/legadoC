@@ -20,11 +20,17 @@ import io.legado.app.databinding.DialogEditCodeBinding
 import io.legado.app.databinding.DialogEditTextBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.LocalConfig
+import io.legado.app.help.proxy.MihomoCore
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.showDecimalInputDialog
 import io.legado.app.lib.dialogs.showIntegerInputDialog
+import io.legado.app.lib.prefs.EditTextPreference
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.CheckSource
 import io.legado.app.model.ImageProvider
@@ -50,6 +56,9 @@ import splitties.init.appCtx
 /**
  * 其它设置
  */
+private const val DEFAULT_MIHOMO_SUBSCRIPTION =
+    ""
+
 class OtherConfigFragment : PreferenceFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener {
 
@@ -72,6 +81,7 @@ class OtherConfigFragment : PreferenceFragment(),
         putPrefBoolean(PreferKey.processText, isProcessTextEnabled())
         migrateListPreferenceValues()
         addPreferencesFromResource(R.xml.pref_config_other)
+        initMihomoEntries()
         addReviewDownloadPreferences()
         upPreferenceSummary(PreferKey.userAgent, AppConfig.userAgent)
         upPreferenceSummary(PreferKey.preDownloadNum, AppConfig.preDownloadNum.toString())
@@ -122,6 +132,74 @@ class OtherConfigFragment : PreferenceFragment(),
     override fun onResume() {
         super.onResume()
         consumeTargetKey()
+    }
+
+    /** 内建 mihomo 内核：更新订阅、启停、状态展示。 */
+    private fun initMihomoEntries() {
+        val subscription = AppConfig.mihomoSubscription.ifBlank { DEFAULT_MIHOMO_SUBSCRIPTION }
+        if (AppConfig.mihomoSubscription.isBlank()) {
+            AppConfig.mihomoSubscription = subscription
+        }
+        findPreference<Preference>("mihomoSubscription")?.apply {
+            summary = subscription
+            setOnPreferenceChangeListener { pref, newValue ->
+                val text = newValue?.toString().orEmpty().trim()
+                pref.summary = text.ifBlank { DEFAULT_MIHOMO_SUBSCRIPTION }
+                true
+            }
+        }
+        refreshMihomoStatus()
+        findPreference<Preference>("mihomoApply")?.setOnPreferenceClickListener {
+            applyMihomo()
+            true
+        }
+        findPreference<Preference>("mihomoStop")?.setOnPreferenceClickListener {
+            MihomoCore.stop()
+            refreshMihomoStatus()
+            toastOnUi("内核已停止")
+            true
+        }
+        findPreference<Preference>("mihomoEnabled")?.setOnPreferenceChangeListener { _, newValue ->
+            val enabled = newValue as? Boolean ?: false
+            if (!enabled) {
+                MihomoCore.stop()
+            } else if (MihomoCore.configFile().let { it.isFile && it.length() > 0 }) {
+                MihomoCore.start().onFailure { toastOnUi("启动失败：" + (it.localizedMessage ?: "")) }
+            }
+            lifecycleScope.launch(Dispatchers.Main) {
+                kotlinx.coroutines.delay(400)
+                refreshMihomoStatus()
+            }
+            true
+        }
+    }
+
+    private fun refreshMihomoStatus() {
+        val apply = findPreference<Preference>("mihomoApply") ?: return
+        apply.summary = if (MihomoCore.isRunning) {
+            "运行中 · 端口 " + MihomoCore.MIXED_PORT + " · 配置 " + MihomoCore.configFile().length() + " 字节"
+        } else {
+            getString(R.string.mihomo_apply_summary)
+        }
+    }
+
+    private fun applyMihomo() {
+        val url = (findPreference<Preference>("mihomoSubscription") as? EditTextPreference)
+            ?.text?.trim().orEmpty().ifBlank { DEFAULT_MIHOMO_SUBSCRIPTION }
+        AppConfig.mihomoSubscription = url
+        AppConfig.mihomoEnabled = true
+        toastOnUi("正在更新订阅…")
+        lifecycleScope.launch {
+            val result = MihomoCore.updateConfig(url)
+            result.onSuccess {
+                MihomoCore.start()
+                    .onSuccess { toastOnUi("内核已启动，代理端口 " + MihomoCore.MIXED_PORT) }
+                    .onFailure { error -> toastOnUi("启动失败：" + (error.localizedMessage ?: "")) }
+            }.onFailure {
+                toastOnUi("订阅更新失败：" + (it.localizedMessage ?: ""))
+            }
+            refreshMihomoStatus()
+        }
     }
 
     override fun onDestroy() {

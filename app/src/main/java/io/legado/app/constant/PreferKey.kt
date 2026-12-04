@@ -511,6 +511,8 @@ object PreferKey {
     const val proxyEnabled = "proxyEnabled"
     const val proxyUrl = "proxyUrl"
     const val proxyWhitelist = "proxyWhitelist"
+    const val mihomoEnabled = "mihomoEnabled"
+    const val mihomoSubscription = "mihomoSubscription"
     const val aloudSoundRuleMode = "aloudSoundRuleMode"
     const val aloudSoundCueOffsetChars = "aloudSoundCueOffsetChars"
     const val aloudSoundEffectVolume = "aloudSoundEffectVolume"
