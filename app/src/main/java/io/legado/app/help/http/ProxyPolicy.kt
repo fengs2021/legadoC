@@ -49,6 +49,33 @@ object ProxyPolicy {
         }
     }
 
+    /** 从 URL 取主机名（不带 scheme 时按 http 补全）。 */
+    fun hostOf(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        return runCatching { URI(url).host }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: runCatching { URI("http://$url").host }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    /** 该主机是否已在白名单里（按 host 精确比较，忽略 *. 前缀）。 */
+    fun isHostRule(host: String?): Boolean {
+        val target = host?.lowercase() ?: return false
+        return whitelist().any { it.removePrefix("*.").lowercase() == target }
+    }
+
+    /** 把主机加入/移出白名单；加入时顺带打开代理总开关。 */
+    fun setHostRule(host: String?, enable: Boolean) {
+        val target = host?.trim() ?: return
+        if (target.isEmpty()) return
+        val rules = whitelist()
+            .filterNot { it.removePrefix("*.").equals(target, ignoreCase = true) }
+            .toMutableList()
+        if (enable) {
+            rules.add(target)
+            AppConfig.proxyEnabled = true
+        }
+        AppConfig.proxyWhitelist = rules.joinToString("\n")
+    }
+
     /** 解析代理地址，支持 http://host:port、socks5://host:port、http://user@pass@host:port */
     fun endpoint(): Endpoint? {
         if (!enabled()) return null

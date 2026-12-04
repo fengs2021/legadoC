@@ -2819,4 +2819,8 @@
     <string name="proxy_url_summary">格式：http://127.0.0.1:7890 或 socks5://127.0.0.1:1080；需要认证写成 http://用户名@密码@主机:端口</string>
     <string name="proxy_whitelist">代理白名单</string>
     <string name="proxy_whitelist_summary">一行一条，只有命中的地址才走代理；留空表示全部直连。支持 example.com（含子域）或 https://a.com/path 前缀</string>
+    <string name="use_proxy">代理</string>
+    <string name="use_proxy_on">已加入代理白名单：%1$s</string>
+    <string name="use_proxy_off">已移出代理白名单：%1$s</string>
+    <string name="use_proxy_no_url">该书源还没有填源 URL，无法加入代理白名单</string>
 </resources>

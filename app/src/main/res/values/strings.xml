@@ -2987,4 +2987,8 @@
     <string name="proxy_url_summary">Format: http://127.0.0.1:7890 or socks5://127.0.0.1:1080; with auth use http://user@pass@host:port</string>
     <string name="proxy_whitelist">Proxy whitelist</string>
     <string name="proxy_whitelist_summary">One entry per line; only matching addresses use the proxy. Empty means everything goes direct. Supports example.com (with subdomains) or a https://a.com/path prefix</string>
+    <string name="use_proxy">Proxy</string>
+    <string name="use_proxy_on">Added to proxy whitelist: %1$s</string>
+    <string name="use_proxy_off">Removed from proxy whitelist: %1$s</string>
+    <string name="use_proxy_no_url">This source has no URL yet, cannot add it to the proxy whitelist</string>
 </resources>
