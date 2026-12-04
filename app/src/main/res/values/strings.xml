@@ -2993,10 +2993,15 @@
     <string name="use_proxy_no_url">This source has no URL yet, cannot add it to the proxy whitelist</string>
     <string name="mihomo_category">Built-in proxy core</string>
     <string name="mihomo_enabled">Enable built-in core (mihomo)</string>
-    <string name="mihomo_enabled_summary">Let the app run mihomo itself, listening on 127.0.0.1:7890; proxy whitelist still applies</string>
+    
     <string name="mihomo_subscription">Subscription URL</string>
     <string name="mihomo_subscription_summary">Clash/mihomo subscription link; ports are rewritten to the local ones on update</string>
     <string name="mihomo_apply">Update subscription and start</string>
     <string name="mihomo_apply_summary">Fetch subscription, regenerate config and restart the core</string>
     <string name="mihomo_stop">Stop core</string>
+    <string name="mihomo_subscription_empty">No subscription set — tap to enter a link</string>
+    <string name="mihomo_enabled_summary">Runs the mihomo core and always uses 127.0.0.1:7890; only whitelisted addresses go through it</string>
+    <string name="mihomo_log">Proxy log</string>
+    <string name="mihomo_log_summary">Core output and subscription fetch records, kept in a separate file</string>
+    <string name="mihomo_log_empty">No proxy log yet</string>
 </resources>

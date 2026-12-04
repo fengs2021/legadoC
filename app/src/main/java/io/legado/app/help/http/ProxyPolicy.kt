@@ -19,11 +19,8 @@ object ProxyPolicy {
 
     private val endpointCache = arrayOfNulls<Endpoint>(1)
 
-    @Volatile
-    private var endpointKey: String? = null
-
-    fun enabled(): Boolean =
-        AppConfig.proxyEnabled && AppConfig.proxyUrl.isNotBlank()
+    /** 只有「启用内建内核」才算开启代理；不再单独提供代理开关与地址。 */
+    fun enabled(): Boolean = AppConfig.mihomoEnabled
 
     fun whitelist(): List<String> = AppConfig.proxyWhitelist
         .lineSequence()
@@ -77,18 +74,19 @@ object ProxyPolicy {
     }
 
     /** 解析代理地址，支持 http://host:port、socks5://host:port、http://user@pass@host:port */
+    /** 端点固定为内建内核的本地 mixed-port，用户无需也不能改。 */
     fun endpoint(): Endpoint? {
         if (!enabled()) return null
-        val raw = AppConfig.proxyUrl
-        endpointCache[0]?.let { if (endpointKey == raw) return it }
-        val match = Regex("(http|socks4|socks5)://(?:(.*?)@(.*?)@)?([^:/]+):(\\d{2,5})")
-            .find(raw) ?: return null
-        val type = if (match.groupValues[1] == "http") Proxy.Type.HTTP else Proxy.Type.SOCKS
-        val host = match.groupValues[4]
-        val port = match.groupValues[5].toIntOrNull() ?: return null
-        val endpoint = Endpoint(Proxy(type, InetSocketAddress(host, port)), host, port)
+        endpointCache[0]?.let { return it }
+        val endpoint = Endpoint(
+            Proxy(Proxy.Type.HTTP, InetSocketAddress(BUILT_IN_HOST, BUILT_IN_PORT)),
+            BUILT_IN_HOST,
+            BUILT_IN_PORT
+        )
         endpointCache[0] = endpoint
-        endpointKey = raw
         return endpoint
     }
+
+    const val BUILT_IN_HOST = "127.0.0.1"
+    const val BUILT_IN_PORT = 7890
 }

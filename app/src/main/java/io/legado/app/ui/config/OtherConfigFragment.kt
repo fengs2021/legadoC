@@ -56,9 +56,6 @@ import splitties.init.appCtx
 /**
  * 其它设置
  */
-private const val DEFAULT_MIHOMO_SUBSCRIPTION =
-    ""
-
 class OtherConfigFragment : PreferenceFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener {
 
@@ -136,15 +133,13 @@ class OtherConfigFragment : PreferenceFragment(),
 
     /** 内建 mihomo 内核：更新订阅、启停、状态展示。 */
     private fun initMihomoEntries() {
-        val subscription = AppConfig.mihomoSubscription.ifBlank { DEFAULT_MIHOMO_SUBSCRIPTION }
-        if (AppConfig.mihomoSubscription.isBlank()) {
-            AppConfig.mihomoSubscription = subscription
-        }
+        // 订阅链接不内置（避免随源码/APK 外泄），由用户自己填写
+        val subscription = AppConfig.mihomoSubscription
         findPreference<Preference>("mihomoSubscription")?.apply {
-            summary = subscription
+            summary = subscription.ifBlank { getString(R.string.mihomo_subscription_empty) }
             setOnPreferenceChangeListener { pref, newValue ->
                 val text = newValue?.toString().orEmpty().trim()
-                pref.summary = text.ifBlank { DEFAULT_MIHOMO_SUBSCRIPTION }
+                pref.summary = text.ifBlank { getString(R.string.mihomo_subscription_empty) }
                 true
             }
         }
@@ -157,6 +152,10 @@ class OtherConfigFragment : PreferenceFragment(),
             MihomoCore.stop()
             refreshMihomoStatus()
             toastOnUi("内核已停止")
+            true
+        }
+        findPreference<Preference>("mihomoLog")?.setOnPreferenceClickListener {
+            showMihomoLog()
             true
         }
         findPreference<Preference>("mihomoEnabled")?.setOnPreferenceChangeListener { _, newValue ->
@@ -174,6 +173,27 @@ class OtherConfigFragment : PreferenceFragment(),
         }
     }
 
+    /** 代理日志：直接读内核日志文件，支持清空。 */
+    private fun showMihomoLog() {
+        val file = MihomoCore.logFile()
+        val text = runCatching {
+            if (!file.isFile) "" else file.readLines(Charsets.UTF_8).takeLast(400)
+                .joinToString("\n")
+        }.getOrDefault("")
+        if (text.isBlank()) {
+            toastOnUi(R.string.mihomo_log_empty)
+            return
+        }
+        alert(getString(R.string.mihomo_log)) {
+            setMessage(text)
+            positiveButton(R.string.ok) { }
+            neutralButton(R.string.clear_log) {
+                runCatching { file.delete() }
+                toastOnUi(R.string.clear_log_done)
+            }
+        }
+    }
+
     private fun refreshMihomoStatus() {
         val apply = findPreference<Preference>("mihomoApply") ?: return
         apply.summary = if (MihomoCore.isRunning) {
@@ -185,9 +205,14 @@ class OtherConfigFragment : PreferenceFragment(),
 
     private fun applyMihomo() {
         val url = (findPreference<Preference>("mihomoSubscription") as? EditTextPreference)
-            ?.text?.trim().orEmpty().ifBlank { DEFAULT_MIHOMO_SUBSCRIPTION }
+            ?.text?.trim().orEmpty().ifBlank { AppConfig.mihomoSubscription }
+        if (url.isBlank()) {
+            toastOnUi(R.string.mihomo_subscription_empty)
+            return
+        }
         AppConfig.mihomoSubscription = url
         AppConfig.mihomoEnabled = true
+        findPreference<Preference>("mihomoApply")?.summary = "正在拉取订阅…"
         toastOnUi("正在更新订阅…")
         lifecycleScope.launch {
             val result = MihomoCore.updateConfig(url)
@@ -196,7 +221,9 @@ class OtherConfigFragment : PreferenceFragment(),
                     .onSuccess { toastOnUi("内核已启动，代理端口 " + MihomoCore.MIXED_PORT) }
                     .onFailure { error -> toastOnUi("启动失败：" + (error.localizedMessage ?: "")) }
             }.onFailure {
-                toastOnUi("订阅更新失败：" + (it.localizedMessage ?: ""))
+                val reason = it.localizedMessage ?: it.javaClass.simpleName
+                toastOnUi("订阅更新失败：" + reason)
+                findPreference<Preference>("mihomoApply")?.summary = "订阅更新失败：" + reason
             }
             refreshMihomoStatus()
         }

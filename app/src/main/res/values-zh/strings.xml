@@ -2825,10 +2825,15 @@
     <string name="use_proxy_no_url">该书源还没有填源 URL，无法加入代理白名单</string>
     <string name="mihomo_category">内建代理内核</string>
     <string name="mihomo_enabled">启用内建内核（mihomo）</string>
-    <string name="mihomo_enabled_summary">由 App 自己启动 mihomo 内核，本地监听 127.0.0.1:7890；代理白名单逻辑照旧生效</string>
+    
     <string name="mihomo_subscription">订阅地址</string>
     <string name="mihomo_subscription_summary">Clash/mihomo 订阅链接，更新时自动改为本机端口</string>
     <string name="mihomo_apply">更新订阅并启动</string>
     <string name="mihomo_apply_summary">拉取订阅、生成配置并重启内核</string>
     <string name="mihomo_stop">停止内核</string>
+    <string name="mihomo_subscription_empty">未设置订阅，点此填写订阅链接</string>
+    <string name="mihomo_enabled_summary">开启后由 App 启动 mihomo 内核并固定使用 127.0.0.1:7890；只有代理白名单里的地址走它</string>
+    <string name="mihomo_log">代理日志</string>
+    <string name="mihomo_log_summary">查看内核输出与订阅拉取记录（单独文件，便于排查）</string>
+    <string name="mihomo_log_empty">还没有代理日志</string>
 </resources>

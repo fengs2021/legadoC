@@ -33,6 +33,20 @@ object MihomoCore {
 
     fun configFile(): File = File(workDir(), "config.yaml")
 
+    /** 内核运行日志，单独一个文件，便于排查订阅与节点问题。 */
+    fun logFile(): File = File(workDir(), "mihomo.log")
+
+    private fun appendLog(line: String) {
+        runCatching {
+            val file = logFile()
+            if (file.length() > 512L * 1024L) {
+                val tail = file.readLines(Charsets.UTF_8).takeLast(300)
+                file.writeText(tail.joinToString("\n") + "\n", Charsets.UTF_8)
+            }
+            file.appendText(line + "\n", Charsets.UTF_8)
+        }
+    }
+
     private fun binary(): File = File(appCtx.applicationInfo.nativeLibraryDir, BINARY_NAME)
 
     /** 拉订阅并生成配置；返回配置文件。 */
@@ -40,16 +54,25 @@ object MihomoCore {
         withContext(Dispatchers.IO) {
             runCatching {
                 require(subscriptionUrl.isNotBlank()) { "订阅地址为空" }
+                appendLog("[" + System.currentTimeMillis() + "] 拉取订阅 " + subscriptionUrl)
+                // 订阅请求单独用短超时的 client：默认 60 秒 callTimeout 会让“更新订阅”看起来没反应
+                val downloadClient = okHttpClient.newBuilder()
+                    .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                    .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
                 val request = Request.Builder().url(subscriptionUrl).get().build()
-                val body = okHttpClient.newCall(request).execute().use { response ->
+                val body = downloadClient.newCall(request).execute().use { response ->
                     require(response.isSuccessful) { "订阅下载失败 HTTP " + response.code }
                     response.body?.string().orEmpty()
                 }
                 require(body.isNotBlank()) { "订阅内容为空" }
                 configFile().writeText(mergeConfig(body), Charsets.UTF_8)
+                appendLog("订阅已写入：" + configFile().length() + " 字节")
                 ReadAloudDebugLog.add("代理", "订阅已更新：" + configFile().length() + " 字节")
                 configFile()
             }.onFailure {
+                appendLog("订阅更新失败：" + (it.localizedMessage ?: it.javaClass.simpleName))
                 AppLog.put("mihomo 订阅更新失败\n" + it.localizedMessage, it)
             }
         }
@@ -98,6 +121,7 @@ object MihomoCore {
         process = started
         AppConfig.proxyUrl = "http://127.0.0.1:" + MIXED_PORT
         AppConfig.proxyEnabled = true
+        appendLog("内核已启动，端口 " + MIXED_PORT)
         ReadAloudDebugLog.add("代理", "内核已启动，本地端口 " + MIXED_PORT)
         drainOutput(started)
     }.onFailure {
@@ -110,7 +134,10 @@ object MihomoCore {
             runCatching {
                 target.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
-                        if (line.isNotBlank()) ReadAloudDebugLog.add("代理内核", line)
+                        if (line.isNotBlank()) {
+                            appendLog(line)
+                            ReadAloudDebugLog.add("代理内核", line)
+                        }
                     }
                 }
             }
@@ -122,6 +149,7 @@ object MihomoCore {
         runCatching { running.destroy() }
         runCatching { running.waitFor() }
         process = null
+        appendLog("内核已停止")
         ReadAloudDebugLog.add("代理", "内核已停止")
     }
 }

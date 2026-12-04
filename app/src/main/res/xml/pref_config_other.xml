@@ -25,6 +25,12 @@
             android:title="@string/mihomo_subscription"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.EditTextPreference
+            android:key="proxyWhitelist"
+            android:summary="@string/proxy_whitelist_summary"
+            android:title="@string/proxy_whitelist"
+            app:iconSpaceReserved="false" />
+
         <io.legado.app.lib.prefs.Preference
             android:key="mihomoApply"
             android:summary="@string/mihomo_apply_summary"
@@ -32,34 +38,14 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference
+            android:key="mihomoLog"
+            android:summary="@string/mihomo_log_summary"
+            android:title="@string/mihomo_log"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
             android:key="mihomoStop"
             android:title="@string/mihomo_stop"
-            app:iconSpaceReserved="false" />
-
-    </io.legado.app.lib.prefs.PreferenceCategory>
-
-    <io.legado.app.lib.prefs.PreferenceCategory
-        android:title="@string/proxy_category">
-
-        <io.legado.app.lib.prefs.SwitchPreference
-            android:defaultValue="false"
-            android:key="proxyEnabled"
-            android:summary="@string/proxy_enabled_summary"
-            android:title="@string/proxy_enabled"
-            app:iconSpaceReserved="false" />
-
-        <io.legado.app.lib.prefs.EditTextPreference
-            android:defaultValue=""
-            android:key="proxyWhitelist"
-            android:summary="@string/proxy_whitelist_summary"
-            android:title="@string/proxy_whitelist"
-            app:iconSpaceReserved="false" />
-
-        <io.legado.app.lib.prefs.EditTextPreference
-            android:defaultValue=""
-            android:key="proxyUrl"
-            android:summary="@string/proxy_url_summary"
-            android:title="@string/proxy_url"
             app:iconSpaceReserved="false" />
 
     </io.legado.app.lib.prefs.PreferenceCategory>
