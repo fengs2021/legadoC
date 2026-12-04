@@ -103,10 +103,17 @@ object MihomoCore {
             "external-controller", "external-ui", "allow-lan", "bind-address",
             "mode", "log-level", "ipv6", "secret"
         )
+        // 只能删「顶层键」：proxies 里每个节点自己的 port: 443 必须保留，
+        // 之前用 trimStart 判断把节点的 port 也删了，mihomo 直接报
+        // "proxy 0: has unset fields: port" 退出。
+        var dropped = 0
         val kept = raw.lineSequence().filterNot { line ->
-            val trimmed = line.trimStart()
-            dropKeys.any { key -> trimmed.startsWith(key + ":") }
+            val isTopLevel = line.isNotEmpty() && !line[0].isWhitespace()
+            val shouldDrop = isTopLevel && dropKeys.any { line.startsWith(it + ":") }
+            if (shouldDrop) dropped++
+            shouldDrop
         }.toMutableList()
+        appendLog("配置整理：删除顶层键 " + dropped + " 行")
         kept.add("")
         kept.add("# ---- 阅读C 内建内核覆盖项 ----")
         kept.add("mixed-port: " + MIXED_PORT)
