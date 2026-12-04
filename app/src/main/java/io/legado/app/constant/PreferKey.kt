@@ -508,6 +508,8 @@ object PreferKey {
     const val aloudBgmEnabled = "aloudBgmEnabled"
     const val aloudBgmVolume = "aloudBgmVolume"
     const val aloudBgmMinSegmentMs = "aloudBgmMinSegmentMs"
+    const val proxyEnabled = "proxyEnabled"
+    const val proxyUrl = "proxyUrl"
     const val aloudSoundRuleMode = "aloudSoundRuleMode"
     const val aloudSoundCueOffsetChars = "aloudSoundCueOffsetChars"
     const val aloudSoundEffectVolume = "aloudSoundEffectVolume"

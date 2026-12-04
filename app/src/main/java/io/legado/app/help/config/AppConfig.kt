@@ -1648,6 +1648,21 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         set(value) = appCtx.putPrefInt(PreferKey.aloudBgmMinSegmentMs, value.coerceIn(0, 600000))
 
     /**
+     * 网络代理开关与地址。
+     *
+     * 开启后，书源、更新检查、AI 请求等所有走 OkHttp 的流量都从代理发出；
+     * 地址格式：http://127.0.0.1:7890、socks5://127.0.0.1:1080，
+     * 需要认证时写成 http://user@pass@host:port（沿用 getProxyClient 的解析规则）。
+     */
+    var proxyEnabled: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.proxyEnabled, false)
+        set(value) = appCtx.putPrefBoolean(PreferKey.proxyEnabled, value)
+
+    var proxyUrl: String
+        get() = appCtx.getPrefString(PreferKey.proxyUrl).orEmpty().trim()
+        set(value) = appCtx.putPrefString(PreferKey.proxyUrl, value.trim())
+
+    /**
      * 音效替换档位：关闭 / 普通音效 / 全部音效。
      * 替代原先的单开关，按 Z 阅读的三档语义区分「只跑普通规则」与「普通+衔接规则」。
      */

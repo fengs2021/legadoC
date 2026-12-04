@@ -48,7 +48,7 @@ val cookieJar by lazy {
     }
 }
 
-val okHttpClient: OkHttpClient by lazy {
+private val baseHttpClient: OkHttpClient by lazy {
     val specs = arrayListOf(
         ConnectionSpec.MODERN_TLS,
         ConnectionSpec.COMPATIBLE_TLS,
@@ -147,6 +147,19 @@ val okHttpClientManga by lazy {
 }
 
 /**
+ * 全局客户端：开启代理设置后，所有走 OkHttp 的请求（书源、更新、AI）都经代理发出。
+ *
+ * 这里用 getter 而不是固定实例，改完设置立刻生效；未开启代理时直接返回基础客户端，
+ * 零额外开销。
+ */
+val okHttpClient: OkHttpClient
+    get() {
+        val raw = if (AppConfig.proxyEnabled) AppConfig.proxyUrl.trim() else ""
+        if (raw.isBlank()) return baseHttpClient
+        return runCatching { getProxyClient(raw) }.getOrDefault(baseHttpClient)
+    }
+
+/**
  * 缓存代理okHttp
  */
 fun getProxyClient(proxy: String? = null): OkHttpClient {
@@ -169,7 +182,7 @@ fun getProxyClient(proxy: String? = null): OkHttpClient {
         password = group.groupValues[4].split("@")[2]
     }
     if (host != "") {
-        val builder = okHttpClient.newBuilder()
+        val builder = baseHttpClient.newBuilder()
         if (type == "http") {
             builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port)))
         } else {

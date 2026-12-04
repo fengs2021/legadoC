@@ -2980,4 +2980,9 @@
     <string name="clear_log_summary">Clear app log, read-aloud log and the stall log file to start a fresh capture</string>
     <string name="clear_log_confirm">This clears the app log, read-aloud log and the stall log file, then starts recording again.</string>
     <string name="clear_log_done">Logs cleared</string>
+    <string name="proxy_category">Network proxy</string>
+    <string name="proxy_enabled">Enable proxy</string>
+    <string name="proxy_enabled_summary">Route book sources, update checks and AI requests through the proxy (in-app WebView pages are not affected)</string>
+    <string name="proxy_url">Proxy address</string>
+    <string name="proxy_url_summary">Format: http://127.0.0.1:7890 or socks5://127.0.0.1:1080; with auth use http://user@pass@host:port</string>
 </resources>

@@ -2812,4 +2812,9 @@
     <string name="clear_log_summary">清空普通日志、朗读日志与卡顿日志文件，方便从头复现</string>
     <string name="clear_log_confirm">将清空普通日志、朗读日志和卡顿日志文件，之后重新开始记录。</string>
     <string name="clear_log_done">日志已清空</string>
+    <string name="proxy_category">网络代理</string>
+    <string name="proxy_enabled">启用代理</string>
+    <string name="proxy_enabled_summary">书源、更新检查、AI 请求等网络访问都从代理发出（WebView 内网页不受影响）</string>
+    <string name="proxy_url">代理地址</string>
+    <string name="proxy_url_summary">格式：http://127.0.0.1:7890 或 socks5://127.0.0.1:1080；需要认证写成 http://用户名@密码@主机:端口</string>
 </resources>
