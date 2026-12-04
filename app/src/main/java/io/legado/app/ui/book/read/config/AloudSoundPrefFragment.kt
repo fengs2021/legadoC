@@ -302,7 +302,7 @@ class AloudSoundPrefFragment : PreferenceFragment() {
         }
 
         private fun initSoundValueEntries() {
-            bindIntPreference("aloudSoundEffectVolume", R.string.aloud_sound_effect_volume, 0..100, 80)
+            bindIntPreference("aloudSoundEffectVolume", R.string.aloud_sound_effect_volume, 0..100, 100)
             bindIntPreference(
                 "aloudSoundCueOffsetChars",
                 R.string.aloud_sound_cue_offset,

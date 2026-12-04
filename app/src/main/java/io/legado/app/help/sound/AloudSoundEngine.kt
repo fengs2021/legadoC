@@ -86,7 +86,7 @@ class AloudSoundEngine(
                     " 手动曲目=" + cfg.bgmTracks.size)
             soundEffect.configure(
                 rules = if (ruleMode != SoundRuleMode.OFF) cfg.effectRules else emptyList(),
-                volume = AppConfig.aloudSoundEffectVolume / 100f
+                volume = kotlin.math.sqrt(AppConfig.aloudSoundEffectVolume.coerceIn(0, 100) / 100f)
             )
             bgm.setTracks(
                 newTracks = if (AppConfig.aloudBgmEnabled) cfg.bgmTracks else emptyList(),
@@ -335,8 +335,7 @@ class AloudSoundEngine(
                     runCatching { localMatcher.match(text.orEmpty()) }.getOrNull()
                 }
                 if (hit != null) {
-                    val volume = (AppConfig.aloudSoundEffectVolume / 100f).coerceIn(0f, 1f)
-                    soundEffect.playFile(hit.first, volume)
+                    soundEffect.playFile(hit.first, effectVolume(1f))
                 }
             }
         }
@@ -345,6 +344,20 @@ class AloudSoundEngine(
     fun onSegmentProgress(charOffset: Int) {
         if (!attached || pendingCues.isEmpty()) return
         fireCuesUpTo(charOffset)
+    }
+
+    /**
+     * 音效最终音量。
+     *
+     * SoundPool 的 volume 是线性幅度，0.7 听起来就已经明显偏小；
+     * 这里对用户百分比做平方根（感知曲线），并对 cue 自带音量设 0.9 下限
+     * ——AI 时间线常给 0.3~0.6，直接相乘会让音效几乎听不见。
+     */
+    private fun effectVolume(cueVolume: Float): Float {
+        val percent = AppConfig.aloudSoundEffectVolume.coerceIn(0, 100) / 100f
+        val userGain = kotlin.math.sqrt(percent)
+        val cueGain = cueVolume.coerceIn(0.9f, 1f)
+        return (userGain * cueGain).coerceIn(0f, 1f)
     }
 
     private fun fireCuesUpTo(charOffset: Int) {
@@ -361,8 +374,7 @@ class AloudSoundEngine(
                 log("时间线音效缺文件：" + cue.effectName)
                 return@forEach
             }
-            val volume = (cue.volume * AppConfig.aloudSoundEffectVolume / 100f).coerceIn(0f, 1f)
-            soundEffect.playFile(file, volume)
+            soundEffect.playFile(file, effectVolume(cue.volume))
             log("时间线触发：" + cue.effectName + " @" + cue.offsetChars + " 字");
         }
     }

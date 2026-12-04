@@ -1667,7 +1667,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
     /** 朗读时按规则触发音效；默认关闭（由 [aloudSoundRuleMode] 决定档位）。 */
     /** 音效总音量百分比（0..100），实际再乘规则自身音量。 */
     var aloudSoundEffectVolume: Int
-        get() = appCtx.getPrefInt(PreferKey.aloudSoundEffectVolume, 80).coerceIn(0, 100)
+        get() = appCtx.getPrefInt(PreferKey.aloudSoundEffectVolume, 100).coerceIn(0, 100)
         set(value) = appCtx.putPrefInt(PreferKey.aloudSoundEffectVolume, value.coerceIn(0, 100))
 
     /**

@@ -85,7 +85,7 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.SeekBarPreference
-            android:defaultValue="80"
+            android:defaultValue="100"
             android:key="aloudSoundEffectVolume"
             android:summary="@string/aloud_sound_effect_volume_summary_plain"
             android:title="@string/aloud_sound_effect_volume"
