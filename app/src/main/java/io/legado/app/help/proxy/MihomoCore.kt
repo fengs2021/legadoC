@@ -55,6 +55,30 @@ object MihomoCore {
 
     private fun binary(): File = File(appCtx.applicationInfo.nativeLibraryDir, BINARY_NAME)
 
+    /**
+     * GeoIP 库必须随包提供。
+     *
+     * 订阅规则里有 GEOIP,CN,DIRECT；内核首次启动会自己去 GitHub 下 geoip.metadb，
+     * 国内直连直接被断开（software caused connection abort），随后 fatal 退出。
+     * 这里把内置的 metadb 复制到工作目录，内核就不会再联网。
+     */
+    private fun ensureGeoData() {
+        val target = File(workDir(), "geoip.metadb")
+        val assetSize = runCatching {
+            appCtx.assets.open("mihomo/geoip.metadb").use { it.available().toLong() }
+        }.getOrDefault(0L)
+        if (target.isFile && assetSize > 0 && target.length() == assetSize) return
+        runCatching {
+            appCtx.assets.open("mihomo/geoip.metadb").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            appendLog("已释放内置 geoip.metadb：" + target.length() + " 字节")
+        }.onFailure {
+            appendLog("释放 geoip.metadb 失败：" + (it.localizedMessage ?: ""))
+            AppLog.put("geoip.metadb 释放失败", it)
+        }
+    }
+
     /** 拉订阅并生成配置；返回配置文件。 */
     suspend fun updateConfig(subscriptionUrl: String): Result<File> =
         withContext(Dispatchers.IO) {
@@ -123,6 +147,8 @@ object MihomoCore {
         kept.add("log-level: warning")
         kept.add("ipv6: false")
         kept.add("external-controller: 127.0.0.1:" + CONTROLLER_PORT)
+        kept.add("geodata-mode: true")
+        kept.add("geo-auto-update: false")
         return kept.joinToString("\n")
     }
 
@@ -132,6 +158,7 @@ object MihomoCore {
         require(bin.isFile) { "内核文件缺失：" + bin.absolutePath }
         val config = configFile()
         require(config.isFile && config.length() > 0) { "还没有配置，请先更新订阅" }
+        ensureGeoData()
         stop()
         val started = ProcessBuilder(
             bin.absolutePath,
