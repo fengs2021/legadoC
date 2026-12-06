@@ -2683,11 +2683,16 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     private val aloudPositionLogAt = HashMap<String, Long>()
 
+    /** 上次记录的状态签名，避免同一状态重复刷屏 */
+    private var lastLoggedAloudState: String? = null
+
     /** 位置事件诊断日志节流：同一 key 在 [intervalMs] 内只打一条。 */
     private fun logAloudPositionEvent(
         key: String,
         message: String,
-        intervalMs: Long = 1000L,
+        // 朗读位置大约每秒推进一次，1 秒窗口等于没节流；放宽到 10 秒，
+        // 跨页/不跟随这类关键变化仍会在窗口后立刻记录。
+        intervalMs: Long = 10_000L,
     ) {
         val now = SystemClock.elapsedRealtime()
         val last = aloudPositionLogAt[key]
@@ -4053,10 +4058,16 @@ class ReadBookActivity : BaseReadBookActivity(),
             recreate()
         }
         observeEvent<Int>(EventBus.ALOUD_STATE) {
-            AppLog.putDebug(
-                "[朗读] 状态事件:$it isRun:${BaseReadAloudService.isRun} pause:${BaseReadAloudService.pause}",
-                module = LogModule.READ_ALOUD
-            )
+            // 同一状态组合重复下发时不重复记录（暂停/播放切换会有多帧回调）
+            val signature = it.toString() + "|" + BaseReadAloudService.isRun +
+                "|" + BaseReadAloudService.pause
+            if (signature != lastLoggedAloudState) {
+                lastLoggedAloudState = signature
+                AppLog.putDebug(
+                    "[朗读] 状态事件:" + signature,
+                    module = LogModule.READ_ALOUD
+                )
+            }
             updateReadAloudPageFloating()
             if (it == Status.STOP) {
                 hideReadAloudPagePanel()
