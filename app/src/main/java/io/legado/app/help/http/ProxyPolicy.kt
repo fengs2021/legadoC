@@ -68,9 +68,27 @@ object ProxyPolicy {
             .toMutableList()
         if (enable) {
             rules.add(target)
-            AppConfig.proxyEnabled = true
+            AppConfig.mihomoEnabled = true
         }
         AppConfig.proxyWhitelist = rules.joinToString("\n")
+    }
+
+    /** 按书源 URL 的主机把导出用的 useProxy 状态回填到书源对象上。 */
+    fun fillExportProxy(source: io.legado.app.data.entities.BookSource) {
+        source.useProxy = isHostRule(hostOf(source.bookSourceUrl))
+    }
+
+    fun fillExportProxy(sources: List<io.legado.app.data.entities.BookSource>) {
+        sources.forEach { fillExportProxy(it) }
+    }
+
+    /**
+     * 导入后应用书源携带的代理状态：useProxy=true 加入白名单，false 移出白名单，
+     * null（旧版 JSON 未携带）保持现状不动。
+     */
+    fun applyImportedProxy(source: io.legado.app.data.entities.BookSource) {
+        val flag = source.useProxy ?: return
+        setHostRule(hostOf(source.bookSourceUrl), flag)
     }
 
     /** 解析代理地址，支持 http://host:port、socks5://host:port、http://user@pass@host:port */
