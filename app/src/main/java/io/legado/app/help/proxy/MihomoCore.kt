@@ -152,6 +152,13 @@ object MihomoCore {
         return kept.joinToString("\n")
     }
 
+    /** 已运行则直接成功，否则启动内核。 */
+    @Synchronized
+    fun ensureStarted(): Result<Unit> {
+        if (isRunning) return Result.success(Unit)
+        return start()
+    }
+
     /** 启动内核；已有实例先停掉。 */
     fun start(): Result<Unit> = runCatching {
         val bin = binary()

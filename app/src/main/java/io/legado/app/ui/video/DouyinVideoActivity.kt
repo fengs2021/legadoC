@@ -2,6 +2,7 @@ package io.legado.app.ui.video
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -14,6 +15,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
@@ -41,6 +43,7 @@ import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.utils.dpToPx
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -52,6 +55,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -348,6 +352,7 @@ class DouyinVideoActivity : AppCompatActivity() {
             val exo = createPlayer(src, resolved)
             holder.player = exo
             holder.playerView.player = exo
+            holder.startProgressUpdates(this@DouyinVideoActivity)
             exo.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     when (playbackState) {
@@ -503,7 +508,7 @@ class DouyinVideoActivity : AppCompatActivity() {
         val title = TextView(parent.context).apply {
             setTextColor(Color.WHITE)
             textSize = 16f
-            setPadding(16.dpToPx(), 8.dpToPx(), 16.dpToPx(), 20.dpToPx())
+            setPadding(16.dpToPx(), 8.dpToPx(), 16.dpToPx(), 8.dpToPx())
             background = GradientDrawable().apply {
                 setColor(Color.argb(140, 0, 0, 0))
             }
@@ -511,7 +516,46 @@ class DouyinVideoActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM
+            ).apply {
+                bottomMargin = 42.dpToPx()
+            }
+        }
+        val currentTime = TextView(parent.context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            text = "00:00"
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(42.dpToPx(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val seekBar = SeekBar(parent.context).apply {
+            max = 1000
+            progress = 0
+            progressTintList = ColorStateList.valueOf(Color.WHITE)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val totalTime = TextView(parent.context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            text = "00:00"
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(42.dpToPx(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val controls = LinearLayout(parent.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(12.dpToPx(), 4.dpToPx(), 12.dpToPx(), 8.dpToPx())
+            background = GradientDrawable().apply {
+                setColor(Color.argb(110, 0, 0, 0))
+            }
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
             )
+            addView(currentTime)
+            addView(seekBar)
+            addView(totalTime)
         }
         val loading = ProgressBar(parent.context).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -535,12 +579,15 @@ class DouyinVideoActivity : AppCompatActivity() {
         }
         var player: ExoPlayer? = null
         var resolveJob: Job? = null
+        var progressJob: Job? = null
         var item: SearchBook? = null
+        private var seeking = false
 
         init {
             val root = itemView as FrameLayout
             root.addView(playerView)
             root.addView(title)
+            root.addView(controls)
             root.addView(loading)
             root.addView(error)
             root.setOnClickListener {
@@ -551,15 +598,69 @@ class DouyinVideoActivity : AppCompatActivity() {
                     p.playWhenReady = true
                 }
             }
+            seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = Unit
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                    seeking = true
+                }
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    seeking = false
+                    val p = player ?: return
+                    val duration = p.duration
+                    if (duration > 0 && p.isCurrentMediaItemSeekable) {
+                        p.seekTo((seekBar?.progress ?: 0) * duration / 1000)
+                    }
+                }
+            })
+        }
+
+        fun startProgressUpdates(activity: DouyinVideoActivity) {
+            progressJob?.cancel()
+            progressJob = activity.lifecycleScope.launch {
+                while (isActive) {
+                    val p = player ?: break
+                    val duration = p.duration
+                    val position = p.currentPosition.coerceAtLeast(0L)
+                    if (duration > 0) {
+                        if (!seeking) {
+                            seekBar.progress = (position * 1000 / duration).toInt().coerceIn(0, 1000)
+                        }
+                        totalTime.text = formatTime(duration)
+                    } else {
+                        if (!seeking) seekBar.progress = 0
+                        totalTime.text = "直播"
+                    }
+                    currentTime.text = formatTime(position)
+                    delay(300)
+                }
+            }
+        }
+
+        private fun formatTime(ms: Long): String {
+            val totalSeconds = (ms.coerceAtLeast(0L) / 1000L)
+            val hours = totalSeconds / 3600L
+            val minutes = (totalSeconds % 3600L) / 60L
+            val seconds = totalSeconds % 60L
+            return if (hours > 0) {
+                String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+            } else {
+                String.format(Locale.US, "%02d:%02d", minutes, seconds)
+            }
         }
 
         fun release() {
+            progressJob?.cancel()
+            progressJob = null
             resolveJob?.cancel()
             resolveJob = null
             player?.release()
             player = null
             playerView.player = null
             item = null
+            seeking = false
+            seekBar.progress = 0
+            currentTime.text = "00:00"
+            totalTime.text = "00:00"
         }
     }
 }

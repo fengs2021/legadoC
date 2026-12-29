@@ -47,6 +47,7 @@ import io.legado.app.help.gsyVideo.FloatingPlayer
 import io.legado.app.help.gsyVideo.VideoPlayer
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.okHttpClient
+import io.legado.app.help.http.getSourceClient
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.RuleDataInterface
 import io.legado.app.model.rss.Rss
@@ -502,7 +503,7 @@ object VideoPlay : CoroutineScope by MainScope(){
         ) {
             return true
         }
-        val client = okHttpClient.newBuilder()
+        val client = getSourceClient(null, source).newBuilder()
             .callTimeout(8, TimeUnit.SECONDS)
             .build()
         return try {

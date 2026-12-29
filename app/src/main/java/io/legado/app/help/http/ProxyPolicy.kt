@@ -1,8 +1,11 @@
 package io.legado.app.help.http
 
+import io.legado.app.constant.AppLog
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.proxy.MihomoCore
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.Socket
 import java.net.URI
 
 /**
@@ -67,6 +70,70 @@ object ProxyPolicy {
         return Regex("(?<!无)需代理").containsMatchIn(comment)
     }
 
+    @Volatile
+    private var proxyStarting = false
+
+    /**
+     * 需要代理时确保内建内核已经启动，并等本地 mixed-port 真正可连。
+     * 导入书源/勾选“使用代理”只会改 mihomoEnabled 这个偏好，不会自动拉起内核；
+     * 如果本次启动时内核没开，这里负责补上，避免请求打到未监听的 127.0.0.1:7890。
+     */
+    fun ensureReadyForProxy(): Boolean {
+        val config = MihomoCore.configFile()
+        if (!config.isFile || config.length() == 0L) {
+            return false
+        }
+        if (!AppConfig.mihomoEnabled) {
+            AppConfig.mihomoEnabled = true
+        }
+        if (MihomoCore.isRunning) {
+            if (!isProxyPortOpen() && !waitForProxyPort(3000)) return false
+            return true
+        }
+        val result = MihomoCore.ensureStarted()
+        if (result.isFailure) {
+            AppLog.put("mihomo 启动失败\n" + result.exceptionOrNull()?.localizedMessage, result.exceptionOrNull())
+            return false
+        }
+        return waitForProxyPort(5000) || MihomoCore.isRunning
+    }
+
+    /** 后台准备内核，供 setHostRule 调用，避免在 UI 线程启动内核阻塞。 */
+    private fun startProxyAsync() {
+        if (MihomoCore.isRunning || proxyStarting) return
+        val config = MihomoCore.configFile()
+        if (!config.isFile || config.length() == 0L) return
+        proxyStarting = true
+        Thread {
+            try {
+                ensureReadyForProxy()
+            } finally {
+                proxyStarting = false
+            }
+        }.apply {
+            isDaemon = true
+            name = "mihomo-ensure"
+        }.start()
+    }
+
+    private fun isProxyPortOpen(): Boolean {
+        return runCatching {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(BUILT_IN_HOST, BUILT_IN_PORT), 300)
+                true
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun waitForProxyPort(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (isProxyPortOpen()) return true
+            runCatching { Thread.sleep(100) }
+        }
+        return isProxyPortOpen()
+    }
+
     /** 从 URL 取主机名（不带 scheme 时按 http 补全）。 */
     fun hostOf(url: String?): String? {
         if (url.isNullOrBlank()) return null
@@ -90,6 +157,7 @@ object ProxyPolicy {
         if (enable) {
             rules.add(target)
             AppConfig.mihomoEnabled = true
+            startProxyAsync()
         }
         AppConfig.proxyWhitelist = rules.joinToString("\n")
     }

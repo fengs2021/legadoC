@@ -180,7 +180,9 @@ val okHttpClient: OkHttpClient
 fun getSourceClient(proxy: String? = null, source: BaseSource? = null): OkHttpClient {
     if (!proxy.isNullOrBlank()) return getProxyClient(proxy)
     val bookSource = source as? BookSource
-    if (bookSource != null && ProxyPolicy.enabled() && ProxyPolicy.sourceNeedsProxy(bookSource)) {
+    if (bookSource != null && ProxyPolicy.sourceNeedsProxy(bookSource) &&
+        ProxyPolicy.ensureReadyForProxy()
+    ) {
         return getProxyClient("http://${ProxyPolicy.BUILT_IN_HOST}:${ProxyPolicy.BUILT_IN_PORT}")
     }
     return okHttpClient
