@@ -155,7 +155,10 @@ class KeywordVerifyDialog : DialogFragment() {
         resultView.text = "开始校验 ${sources.size} 个书源…\n"
         button.isEnabled = false
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        // 本类重写 onCreateDialog() 直接构建 AlertDialog，没有 onCreateView()，
+        // getView() 恒为 null，因此不能用 viewLifecycleOwner；用 DialogFragment 自身的
+        // lifecycleScope，dismiss 时会随 onDestroy 自动取消。
+        lifecycleScope.launch {
             val semaphore = Semaphore(4)
             val provider = BookProvider.provider
             var passed = 0
