@@ -3012,4 +3012,6 @@
     <string name="check_words_hint">Split by |, optional</string>
     <string name="keyword_check_tip">Only sources whose checked chapter content contains no forbidden word and all required words will be shown. Split words by |. Not saved, resets after this window closes.</string>
     <string name="check_chapter_key_required">Enter a chapter name keyword first</string>
+    <string name="douyin_mode">Douyin</string>
+    <string name="discover_source_type_image">Comic</string>
 </resources>

@@ -76,6 +76,7 @@ import io.legado.app.ui.widget.ExpandableTagSelector
 import io.legado.app.ui.widget.RoundedTagBarView
 import io.legado.app.ui.widget.RowUiDialog
 import io.legado.app.ui.widget.SourceSelectDialog
+import io.legado.app.ui.video.DouyinVideoActivity
 import io.legado.app.utils.applyMainBottomBarPadding
 import io.legado.app.utils.applyStatusBarPadding
 import io.legado.app.utils.applyTint
@@ -494,6 +495,9 @@ class ExploreFragment() : VMBaseFragment<ExploreViewModel>(R.layout.fragment_exp
             showDiscoverKindsDialog()
             true
         }
+        binding.btnDiscoverDouyin.setOnClickListener {
+            openDouyinMode()
+        }
         binding.btnDiscoverSourceSearch.setOnClickListener {
             openDiscoverSearch()
         }
@@ -511,6 +515,7 @@ class ExploreFragment() : VMBaseFragment<ExploreViewModel>(R.layout.fragment_exp
         val rowWidth = binding.llDiscoverSourceRow.width
         if (rowWidth <= 0) return
         val actionsWidth = listOf(
+            binding.btnDiscoverDouyin,
             binding.btnDiscoverSourceSearch,
             binding.btnDiscoverTagFilter,
             binding.btnDiscoverMore
@@ -756,6 +761,7 @@ class ExploreFragment() : VMBaseFragment<ExploreViewModel>(R.layout.fragment_exp
                 null to R.string.discover_source_type_all,
                 BookSourceType.default to R.string.discover_source_type_text,
                 BookSourceType.audio to R.string.discover_source_type_audio,
+                BookSourceType.image to R.string.discover_source_type_image,
                 BookSourceType.video to R.string.discover_source_type_video
             ),
             typeOf = { it.bookSourceType }
@@ -1271,7 +1277,23 @@ class ExploreFragment() : VMBaseFragment<ExploreViewModel>(R.layout.fragment_exp
         val name = selectedDiscoverSourcePart?.bookSourceName
             ?: getString(R.string.discovery)
         binding.tvDiscoverSourceSelect.text = name
+        updateDiscoverDouyinButtonState()
         binding.llDiscoverSourceRow.post(::updateDiscoverSourceNameWidth)
+    }
+
+    private fun updateDiscoverDouyinButtonState() {
+        val sourceType = selectedDiscoverSourcePart?.bookSourceType
+            ?: selectedDiscoverSource?.bookSourceType
+        val isVideo = sourceType == BookSourceType.video
+        binding.btnDiscoverDouyin.isVisible = isVideo
+        binding.btnDiscoverDouyin.isEnabled = isVideo
+        binding.llDiscoverSourceRow.post(::updateDiscoverSourceNameWidth)
+    }
+
+    private fun openDouyinMode() {
+        val source = selectedDiscoverSourcePart ?: return
+        if (source.bookSourceType != BookSourceType.video) return
+        DouyinVideoActivity.start(requireContext(), source.bookSourceUrl, source.bookSourceName)
     }
 
     private suspend fun loadDiscoverKindsAndDefault() {

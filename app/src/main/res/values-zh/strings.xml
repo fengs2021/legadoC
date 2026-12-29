@@ -2844,4 +2844,6 @@
     <string name="check_words_hint">多个词用 | 分隔，可留空</string>
     <string name="keyword_check_tip">只显示校验章节正文中不含禁词、且包含全部必含词的书源。多词用 | 分隔（同正则习惯）。设置不保存，关闭窗口后自动失效。</string>
     <string name="check_chapter_key_required">请先填写校验章节名</string>
+    <string name="douyin_mode">抖音</string>
+    <string name="discover_source_type_image">漫画</string>
 </resources>
