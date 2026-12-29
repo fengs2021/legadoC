@@ -336,8 +336,13 @@ class DouyinVideoActivity : AppCompatActivity() {
             if (!isActive) return@launch
             if (resolved == null) {
                 holder.loading.visibility = View.GONE
-                holder.error.text = "解析失败，上滑下一个"
+                holder.error.text = "解析失败，自动切换下一个"
                 holder.error.visibility = View.VISIBLE
+                pager.postDelayed({
+                    if (!isFinishing && currentIndex == position && position + 1 < items.size) {
+                        pager.setCurrentItem(position + 1, true)
+                    }
+                }, 900)
                 return@launch
             }
             val exo = createPlayer(src, resolved)
@@ -362,8 +367,13 @@ class DouyinVideoActivity : AppCompatActivity() {
 
                 override fun onPlayerError(error: PlaybackException) {
                     holder.loading.visibility = View.GONE
-                    holder.error.text = "播放失败：${error.message?.take(80) ?: "未知错误"}"
+                    holder.error.text = "播放失败，自动切换下一个：${error.message?.take(80) ?: "未知错误"}"
                     holder.error.visibility = View.VISIBLE
+                    pager.postDelayed({
+                        if (!isFinishing && currentIndex == position && position + 1 < items.size) {
+                            pager.setCurrentItem(position + 1, true)
+                        }
+                    }, 900)
                 }
             })
             exo.prepare()
@@ -451,6 +461,10 @@ class DouyinVideoActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: PageHolder, position: Int) {
             val item = items[position]
+            if (holder.item != null && holder.item?.bookUrl != item.bookUrl) {
+                holder.release()
+            }
+            holder.item = item
             holder.title.text = item.name
             holder.loading.visibility = View.GONE
             holder.error.visibility = View.GONE
