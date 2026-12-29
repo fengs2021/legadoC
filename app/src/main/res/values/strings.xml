@@ -3004,4 +3004,12 @@
     <string name="mihomo_log">Proxy log</string>
     <string name="mihomo_log_summary">Core output and subscription fetch records, kept in a separate file</string>
     <string name="mihomo_log_empty">No proxy log yet</string>
+<string name="keyword_check">Keyword check</string>
+    <string name="check_chapter_key">Chapter name keyword</string>
+    <string name="check_chapter_key_hint">e.g. Chapter 120</string>
+    <string name="check_must_have_words">Required words</string>
+    <string name="check_forbidden_words">Forbidden words</string>
+    <string name="check_words_hint">Split by |, optional</string>
+    <string name="keyword_check_tip">Only sources whose checked chapter content contains no forbidden word and all required words will be shown. Split words by |. Not saved, resets after this window closes.</string>
+    <string name="check_chapter_key_required">Enter a chapter name keyword first</string>
 </resources>

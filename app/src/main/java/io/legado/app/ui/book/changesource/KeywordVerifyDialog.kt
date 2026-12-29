@@ -1,250 +1,152 @@
 package io.legado.app.ui.book.changesource
 
-import android.app.Dialog
+import android.content.Context
 import android.os.Bundle
+import android.view.MenuItem
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.DialogFragment
-import androidx.fragment.app.FragmentManager
-import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
-import io.legado.app.data.appDb
-import io.legado.app.data.entities.Book
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.withContext
-import java.util.Collections
+import io.legado.app.lib.theme.view.ThemeEditText
+import io.legado.app.utils.dpToPx
+import io.legado.app.utils.toastOnUi
+import io.legado.app.utils.getCompatColor
 
 /**
- * 关键词校验对话框（对齐 Z·阅读 同名功能）：
- * 输入「校验章节名 / 必含词 / 禁词」，对每个候选书源抓该章正文并判定，
- * 列出通过与不通过的原因。设置不保存，关闭即失效。
+ * 关键词校验配置弹窗（对齐 Z·阅读 `gt/g1` + `dialog_keyword_check_config.xml`）。
+ *
+ * 这不是「对已搜索结果再点一次校验」，而是换源搜索的过滤条件：
+ * 配置章节名关键字 / 必含词 / 禁词后，搜索过程中对每个候选书源抓指定章节正文，
+ * 只保留「找到该章 + 正文含全部必含词 + 不含任何禁词」的书源。
+ *
+ * 设置不落库，关闭窗口即失效（Z·阅读语义）。
  */
 class KeywordVerifyDialog : DialogFragment() {
 
-    /** 由宿主（ChangeBookSourceDialog）注入：按书源 URL 取该书源下的 Book 副本。 */
-    object BookProvider {
-        @Volatile
-        var provider: ((String) -> Book?)? = null
+    private var binding: ConfigView? = null
+    private var onSubmit: ((KeywordCheckConfig) -> Unit)? = null
+    private var initialChapterTitle: String? = null
+
+    private val Int.dp: Int get() = this.dpToPx()
+
+    private class ConfigView(val root: LinearLayout) {
+        lateinit var toolbar: Toolbar
+        lateinit var chapterKey: ThemeEditText
+        lateinit var mustHave: ThemeEditText
+        lateinit var forbidden: ThemeEditText
     }
 
-    private val results = Collections.synchronizedList(mutableListOf<KeywordVerifier.SourceResult>())
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        initialChapterTitle = arguments?.getString(ARG_CHAPTER).orEmpty()
+        onSubmit = CallbackHolder.onSubmit
+    }
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+    override fun onCreateView(
+        inflater: android.view.LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): android.view.View {
         val context = requireContext()
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
-
-        val sources = arguments?.getStringArrayList(ARG_SOURCES).orEmpty().map {
-            val parts = it.split(SEP)
-            parts.getOrElse(0) { "" } to parts.getOrElse(1) { "" }
-        }
-        val initialChapter = arguments?.getString(ARG_CHAPTER).orEmpty()
-
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), 0)
+            setPadding(16.dp, 12.dp, 16.dp, 16.dp)
         }
+        val toolbar = Toolbar(context).apply {
+            setTitle(R.string.keyword_check)
+            setTitleTextColor(context.getCompatColor(R.color.primaryText))
+            setBackgroundColor(context.getCompatColor(R.color.background_menu))
+            inflateMenu(R.menu.save)
+            setOnMenuItemClickListener { item: MenuItem ->
+                if (item.itemId == R.id.menu_save) {
+                    submit()
+                    true
+                } else false
+            }
+        }
+        root.addView(toolbar)
 
-        fun label(text: String): TextView = TextView(context).apply {
-            this.text = text
+        fun label(res: Int) = TextView(context).apply {
+            text = getString(res)
+            setTextColor(context.getCompatColor(R.color.accent))
+            setPadding(0, 10.dp, 0, 2.dp)
             textSize = 12f
-            setTextColor(0xFFB03A2E.toInt())
-            setPadding(0, dp(10), 0, dp(2))
         }
-
-        fun input(hint: String, initial: String): EditText = EditText(context).apply {
-            this.hint = hint
+        fun input(hintRes: Int, initial: String = "") = ThemeEditText(context).apply {
+            hint = getString(hintRes)
             setText(initial)
-            setSingleLine(true)
+            isSingleLine = true
             textSize = 15f
         }
 
-        root.addView(label("校验章节名"))
-        val chapterInput = input("如：第一百四十五章 寻人", initialChapter)
-        root.addView(chapterInput)
+        root.addView(label(R.string.check_chapter_key))
+        val chapterKey = input(R.string.check_chapter_key_hint, initialChapterTitle.orEmpty())
+        root.addView(chapterKey)
 
-        root.addView(label("必含词"))
-        val mustInput = input("多个词用 | 分隔，可留空", "")
-        root.addView(mustInput)
+        root.addView(label(R.string.check_must_have_words))
+        val mustHave = input(R.string.check_words_hint)
+        root.addView(mustHave)
 
-        root.addView(label("禁词"))
-        val banInput = input("多个词用 | 分隔，可留空", "")
-        root.addView(banInput)
+        root.addView(label(R.string.check_forbidden_words))
+        val forbidden = input(R.string.check_words_hint)
+        root.addView(forbidden)
 
         root.addView(TextView(context).apply {
-            text = "只显示校验章节正文中不含禁词、且包含全部必含词的书源。多词用 | 分隔。" +
-                "设置不保存，关闭窗口后自动失效。"
+            text = getString(R.string.keyword_check_tip)
+            setTextColor(context.getCompatColor(R.color.secondaryText))
+            setPadding(0, 8.dp, 0, 0)
             textSize = 12f
-            setPadding(0, dp(10), 0, dp(8))
         })
 
-        val resultView = TextView(context).apply {
-            textSize = 11f
-            typeface = android.graphics.Typeface.MONOSPACE
-            setTextIsSelectable(true)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+        binding = ConfigView(root).apply {
+            this.toolbar = toolbar
+            this.chapterKey = chapterKey
+            this.mustHave = mustHave
+            this.forbidden = forbidden
         }
-        val scroll = ScrollView(context).apply {
-            addView(resultView)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(200)
-            )
-        }
-        root.addView(scroll)
-
-        val dialog = AlertDialog.Builder(context)
-            .setTitle("关键词校验")
-            .setView(root)
-            .setPositiveButton("开始校验", null)
-            .setNeutralButton("复制结果", null)
-            .setNegativeButton("关闭", null)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                startVerify(
-                    sources = sources,
-                    chapterName = chapterInput.text?.toString()?.trim().orEmpty(),
-                    mustRaw = mustInput.text?.toString().orEmpty(),
-                    banRaw = banInput.text?.toString().orEmpty(),
-                    resultView = resultView,
-                    button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                )
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val text = buildString {
-                    results.forEach { r ->
-                        append(if (r.passed) "✅ " else "❌ ").append(r.sourceName)
-                        append("  ").append(r.reason)
-                        r.chapterTitle?.let { append("  [").append(it).append("]") }
-                        append("\n")
-                    }
-                }
-                if (text.isBlank()) return@setOnClickListener
-                val clipboard = requireContext()
-                    .getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                    as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("keywordVerify", text))
-            }
-        }
-        return dialog
+        return root
     }
 
-    private fun startVerify(
-        sources: List<Pair<String, String>>,
-        chapterName: String,
-        mustRaw: String,
-        banRaw: String,
-        resultView: TextView,
-        button: Button
-    ) {
-        if (sources.isEmpty()) {
-            resultView.text = "没有可校验的书源"
+    private fun submit() {
+        val view = binding ?: return
+        val chapter = view.chapterKey.text?.toString()?.trim().orEmpty()
+        if (chapter.isEmpty()) {
+            context?.toastOnUi(R.string.check_chapter_key_required)
             return
         }
-        val must = KeywordVerifier.parseKeywords(mustRaw)
-        val ban = KeywordVerifier.parseKeywords(banRaw)
-        results.clear()
-        resultView.text = "开始校验 ${sources.size} 个书源…\n"
-        button.isEnabled = false
+        val config = KeywordCheckConfig(
+            chapterKey = chapter,
+            mustHave = KeywordCheckConfig.parseWords(view.mustHave.text?.toString()),
+            forbidden = KeywordCheckConfig.parseWords(view.forbidden.text?.toString()),
+        )
+        onSubmit?.invoke(config)
+        dismissAllowingStateLoss()
+    }
 
-        // 本类重写 onCreateDialog() 直接构建 AlertDialog，没有 onCreateView()，
-        // getView() 恒为 null，因此不能用 viewLifecycleOwner；用 DialogFragment 自身的
-        // lifecycleScope，dismiss 时会随 onDestroy 自动取消。
-        lifecycleScope.launch {
-            val semaphore = Semaphore(4)
-            val provider = BookProvider.provider
-            var passed = 0
-            // 整体兜底：任何未捕获异常都要写进 UI，并恢复按钮，不能停在「完成：通过 0 / 共 N」
-            try {
-                sources.forEachIndexed { index, (name, url) ->
-                    val source = withContext(Dispatchers.IO) {
-                        runCatching { appDb.bookSourceDao.getBookSource(url) }.getOrNull()
-                    }
-                    if (source == null) {
-                        val r = KeywordVerifier.SourceResult(name, url, false, "书源不存在：$url")
-                        results.add(r)
-                        withContext(Dispatchers.Main) {
-                            resultView.append("❌ ${r.sourceName}  ${r.reason}\n")
-                            resultView.append("进度 ${index + 1}/${sources.size}  通过 $passed\n")
-                        }
-                        return@forEachIndexed
-                    }
-                    val result = runCatching {
-                        val book = provider?.invoke(url) ?: Book(
-                            bookUrl = "${url}#verify",
-                            name = name,
-                            origin = url
-                        )
-                        KeywordVerifier.verify(
-                            bookSource = source,
-                            book = book,
-                            chapterName = chapterName,
-                            must = must,
-                            ban = ban,
-                            semaphore = semaphore
-                        )
-                    }.getOrElse { error ->
-                        io.legado.app.constant.AppLog.put("关键词校验异常：$name", error)
-                        KeywordVerifier.SourceResult(
-                            name, url, false,
-                            "校验异常：${error.localizedMessage ?: error.javaClass.simpleName}"
-                        )
-                    }
-                    results.add(result)
-                    if (result.passed) passed++
-                    withContext(Dispatchers.Main) {
-                        resultView.append(
-                            (if (result.passed) "✅ " else "❌ ") + result.sourceName +
-                                "  " + result.reason +
-                                (result.chapterTitle?.let { "  [" + it + "]" } ?: "") + "\n"
-                        )
-                        resultView.append("进度 ${index + 1}/${sources.size}  通过 $passed\n")
-                    }
-                }
-            } catch (error: Throwable) {
-                io.legado.app.constant.AppLog.put("关键词校验整体异常", error)
-                withContext(Dispatchers.Main) {
-                    resultView.append(
-                        "\n校验过程异常：${error.localizedMessage ?: error.javaClass.simpleName}\n"
-                    )
-                }
-            } finally {
-                withContext(Dispatchers.Main) {
-                    resultView.append("\n完成：通过 $passed / 共 ${sources.size}")
-                    button.isEnabled = true
-                }
-            }
-        }
+    override fun onDestroyView() {
+        binding = null
+        super.onDestroyView()
     }
 
     companion object {
-        private const val ARG_SOURCES = "sources"
         private const val ARG_CHAPTER = "chapter"
-        private const val SEP = "\u0001"
+
+        /** 临时回调，不落库；与 Z·阅读一致，关闭弹窗即失效。 */
+        private object CallbackHolder {
+            var onSubmit: ((KeywordCheckConfig) -> Unit)? = null
+        }
 
         fun show(
-            manager: FragmentManager,
-            sources: List<Pair<String, String>>,
+            manager: androidx.fragment.app.FragmentManager,
             chapterTitle: String?,
-            bookProvider: ((String) -> Book?)?
+            onSubmit: (KeywordCheckConfig) -> Unit
         ) {
-            BookProvider.provider = bookProvider
-            val args = Bundle().apply {
-                putStringArrayList(
-                    ARG_SOURCES,
-                    ArrayList(sources.map { "${it.first}$SEP${it.second}" })
-                )
-                putString(ARG_CHAPTER, chapterTitle.orEmpty())
-            }
-            KeywordVerifyDialog().apply { arguments = args }.show(manager, "keywordVerify")
+            CallbackHolder.onSubmit = onSubmit
+            KeywordVerifyDialog().apply {
+                arguments = Bundle().apply { putString(ARG_CHAPTER, chapterTitle.orEmpty()) }
+            }.show(manager, "keywordCheckConfig")
         }
     }
 }

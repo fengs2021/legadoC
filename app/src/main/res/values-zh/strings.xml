@@ -2836,4 +2836,12 @@
     <string name="mihomo_log">代理日志</string>
     <string name="mihomo_log_summary">查看内核输出与订阅拉取记录（单独文件，便于排查）</string>
     <string name="mihomo_log_empty">还没有代理日志</string>
+<string name="keyword_check">关键词校验</string>
+    <string name="check_chapter_key">校验章节名</string>
+    <string name="check_chapter_key_hint">例如：第120章</string>
+    <string name="check_must_have_words">必含词</string>
+    <string name="check_forbidden_words">禁词</string>
+    <string name="check_words_hint">多个词用 | 分隔，可留空</string>
+    <string name="keyword_check_tip">只显示校验章节正文中不含禁词、且包含全部必含词的书源。多词用 | 分隔（同正则习惯）。设置不保存，关闭窗口后自动失效。</string>
+    <string name="check_chapter_key_required">请先填写校验章节名</string>
 </resources>

@@ -122,6 +122,8 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
     override fun onDestroy() {
         super.onDestroy()
         viewModel.searchFinishCallback = null
+        // 关键词校验设置不保存，关闭换源窗口即失效（对齐 Z·阅读）
+        viewModel.keywordCheckConfig = null
     }
 
     private fun showTitle() {
@@ -300,23 +302,14 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
             }
 
             R.id.menu_keyword_verify -> {
-                // bookMap 的 key 是 book.primaryStr()（origin + bookUrl），不是书源 URL。
-                // 校验必须传 book.origin，否则 KeywordVerifyDialog 拿 primaryStr 去查
-                // bookSourceDao.getBookSource(url) 恒失败，界面只显示「完成：通过 0 / 共 1」。
-                val sources = viewModel.bookMap.values.map { book ->
-                    (book.originName.ifBlank { book.origin }) to book.origin
-                }
-                if (sources.isEmpty()) {
-                    toastOnUi("还没有可校验的书源，先等搜索出结果")
-                } else {
-                    KeywordVerifyDialog.show(
-                        childFragmentManager,
-                        sources,
-                        io.legado.app.model.ReadBook.curTextChapter?.title,
-                    ) { url ->
-                        viewModel.bookMap[url]
-                            ?: viewModel.bookMap.values.firstOrNull { it.origin == url }
-                    }
+                // 对齐 Z·阅读：配置换源搜索的关键词过滤条件（不落库，关闭窗口自动失效）。
+                KeywordVerifyDialog.show(
+                    childFragmentManager,
+                    io.legado.app.model.ReadBook.curTextChapter?.title,
+                ) { config ->
+                    viewModel.keywordCheckConfig = config
+                    toastOnUi("已启用关键词校验：${config.chapterKey}，重新搜索后生效")
+                    viewModel.startRefreshList()
                 }
             }
 
