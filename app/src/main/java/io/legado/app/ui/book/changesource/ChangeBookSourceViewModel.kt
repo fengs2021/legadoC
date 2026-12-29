@@ -381,7 +381,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         val startTime = System.currentTimeMillis()
         val pair = try {
             val nextChapterUrl = chapters.getOrNull(chapterIndex + 1)?.url
-            var content = WebBook.getContentAwait(source, book, bookChapter, nextChapterUrl, false)
+            var content = WebBook.getContentAwait(source, book, bookChapter, needSave = false)
             content = contentProcessor.getContent(oldBook!!, bookChapter, content, false).toString()
             val len = content.length
             len to "[${chapterIndex + 1}] ${title}\n字数：${len}"
@@ -392,7 +392,12 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         val endTime = System.currentTimeMillis()
         val config = keywordCheckConfig
         if (config != null && pair.first >= 0) {
-            val text = content.replace(Regex("\\s+"), "")
+            val rawContent = try {
+                WebBook.getContentAwait(source, book, bookChapter, needSave = false)
+            } catch (_: Throwable) {
+                ""
+            }
+            val text = rawContent.replace(Regex("\\s+"), "")
             val forbidden = config.forbidden.firstOrNull { text.contains(it.replace(Regex("\\s+"), "")) }
             val missing = config.mustHave.firstOrNull { !text.contains(it.replace(Regex("\\s+"), "")) }
             if (forbidden != null || missing != null) {
