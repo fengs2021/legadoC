@@ -212,6 +212,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
                     bookSourceParts.addAll(sources)
                 }
             }
+            AppLog.put("换源搜索启动：分类=${AppConfig.searchGroup.ifBlank { "全部" }}，书源数=${bookSourceParts.size}" +
+                (keywordCheckConfig?.let { "，关键词校验章节=${it.chapterKey}" } ?: ""))
             initSearchPool()
             search()
         }

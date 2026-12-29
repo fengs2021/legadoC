@@ -308,8 +308,10 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
                     io.legado.app.model.ReadBook.curTextChapter?.title,
                 ) { config ->
                     viewModel.keywordCheckConfig = config
-                    toastOnUi("已启用关键词校验：${config.chapterKey}，重新搜索后生效")
-                    viewModel.startRefreshList()
+                    toastOnUi("已启用关键词校验：${config.chapterKey}，正在重新搜索全部书源")
+                    // 对齐 Z·阅读 q0.t()：清空旧结果并按当前书源分类整轮重搜，
+                    // 不能只 startRefreshList() 刷新已出现的几条。
+                    viewModel.startSearch()
                 }
             }
 
