@@ -207,6 +207,14 @@ object SourceSelectDialog {
         dialog.show()
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.applyAdaptiveDim(container)
+        // 打开时滚到上次选中的书源，避免每次都从列表第一个开始翻
+        val selectedIndex = filteredItems.indexOfFirst { itemKey(it) == selectedKey }
+        if (selectedIndex >= 0) {
+            recyclerView.post {
+                (recyclerView.layoutManager as? LinearLayoutManager)
+                    ?.scrollToPositionWithOffset(selectedIndex, 0)
+            }
+        }
     }
 
     private class SourceOptionView(context: android.content.Context) : TextView(context) {

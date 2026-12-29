@@ -13,12 +13,21 @@ import okhttp3.Request
  */
 object WebViewProxyInterceptor {
 
-    fun intercept(url: String?): WebResourceResponse? {
-        if (!ProxyPolicy.shouldProxy(url)) return null
+    fun intercept(url: String?, forceProxy: Boolean = false): WebResourceResponse? {
         val target = url ?: return null
+        if (forceProxy) {
+            if (!ProxyPolicy.enabled()) return null
+        } else if (!ProxyPolicy.shouldProxy(target)) {
+            return null
+        }
         return runCatching {
             val request = Request.Builder().url(target).get().build()
-            val response = okHttpClient.newCall(request).execute()
+            val client = if (forceProxy) {
+                getProxyClient("http://${ProxyPolicy.BUILT_IN_HOST}:${ProxyPolicy.BUILT_IN_PORT}")
+            } else {
+                okHttpClient
+            }
+            val response = client.newCall(request).execute()
             val body = response.body ?: return null
             val contentType = body.contentType()
             WebResourceResponse(

@@ -46,6 +46,27 @@ object ProxyPolicy {
         }
     }
 
+    /**
+     * 该书源是否需要走代理。
+     *
+     * 判定来源（任一命中即可）：
+     * 1. 导入/导出的 useProxy 字段为 true；
+     * 2. 书源 URL 主机在全局代理白名单里（编辑页勾选状态）；
+     * 3. 书源分组或注释带「需代理」标记（排除「无需代理」）。
+     *
+     * 检验、搜索、发现、目录、正文都按这个判定走代理，
+     * 避免只按目标 URL 白名单匹配时，跨主机/重定向的请求又退回直连。
+     */
+    fun sourceNeedsProxy(source: io.legado.app.data.entities.BookSource?): Boolean {
+        if (source == null) return false
+        if (source.useProxy == true) return true
+        if (isHostRule(hostOf(source.bookSourceUrl))) return true
+        val groups = source.bookSourceGroup.orEmpty().split(',').map { it.trim() }
+        if (groups.any { it.contains("需代理") && !it.contains("无需代理") }) return true
+        val comment = source.bookSourceComment.orEmpty()
+        return Regex("(?<!无)需代理").containsMatchIn(comment)
+    }
+
     /** 从 URL 取主机名（不带 scheme 时按 http 补全）。 */
     fun hostOf(url: String?): String? {
         if (url.isNullOrBlank()) return null

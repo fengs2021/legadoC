@@ -1,6 +1,8 @@
 package io.legado.app.help.http
 
 import io.legado.app.constant.AppConst
+import io.legado.app.data.entities.BaseSource
+import io.legado.app.data.entities.BookSource
 import io.legado.app.help.CacheManager
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.glide.progress.ProgressManager.LISTENER
@@ -168,6 +170,21 @@ val okHttpClientManga by lazy {
  */
 val okHttpClient: OkHttpClient
     get() = baseHttpClient
+
+/**
+ * 按书源取 HTTP 客户端。
+ *
+ * 书源被标记为需代理时，给它固定挂上内建内核的本地代理（HTTP/HTTPS 全部走 127.0.0.1:7890），
+ * 这样搜索/发现/详情/目录/正文以及跨主机重定向都会走代理，而不是仅看目标 URL 是否在白名单。
+ */
+fun getSourceClient(proxy: String? = null, source: BaseSource? = null): OkHttpClient {
+    if (!proxy.isNullOrBlank()) return getProxyClient(proxy)
+    val bookSource = source as? BookSource
+    if (bookSource != null && ProxyPolicy.enabled() && ProxyPolicy.sourceNeedsProxy(bookSource)) {
+        return getProxyClient("http://${ProxyPolicy.BUILT_IN_HOST}:${ProxyPolicy.BUILT_IN_PORT}")
+    }
+    return okHttpClient
+}
 
 /**
  * 缓存代理okHttp

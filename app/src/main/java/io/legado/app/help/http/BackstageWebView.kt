@@ -63,7 +63,8 @@ class BackstageWebView(
     private val cacheFirst: Boolean = false,
     private val timeout: Long? = null,
     private val result: String? = null,
-    private val isRule: Boolean = false
+    private val isRule: Boolean = false,
+    private val forceProxy: Boolean = false
 ) {
 
     private val mHandler = Handler(Looper.getMainLooper())
@@ -200,7 +201,7 @@ class BackstageWebView(
             view: android.webkit.WebView?,
             request: android.webkit.WebResourceRequest?
         ): WebResourceResponse? {
-            WebViewProxyInterceptor.intercept(request?.url?.toString())?.let { return it }
+            WebViewProxyInterceptor.intercept(request?.url?.toString(), forceProxy)?.let { return it }
             return super.shouldInterceptRequest(view, request)
         }
 
@@ -319,7 +320,7 @@ class BackstageWebView(
             view: android.webkit.WebView?,
             request: android.webkit.WebResourceRequest?
         ): WebResourceResponse? {
-            WebViewProxyInterceptor.intercept(request?.url?.toString())?.let { return it }
+            WebViewProxyInterceptor.intercept(request?.url?.toString(), forceProxy)?.let { return it }
             return super.shouldInterceptRequest(view, request)
         }
         override fun shouldOverrideUrlLoading(
