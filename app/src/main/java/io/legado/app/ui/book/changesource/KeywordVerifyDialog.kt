@@ -162,41 +162,65 @@ class KeywordVerifyDialog : DialogFragment() {
             val semaphore = Semaphore(4)
             val provider = BookProvider.provider
             var passed = 0
-            sources.forEachIndexed { index, (name, url) ->
-                val source = withContext(Dispatchers.IO) {
-                    runCatching { appDb.bookSourceDao.getBookSource(url) }.getOrNull()
+            // 整体兜底：任何未捕获异常都要写进 UI，并恢复按钮，不能停在「完成：通过 0 / 共 N」
+            try {
+                sources.forEachIndexed { index, (name, url) ->
+                    val source = withContext(Dispatchers.IO) {
+                        runCatching { appDb.bookSourceDao.getBookSource(url) }.getOrNull()
+                    }
+                    if (source == null) {
+                        val r = KeywordVerifier.SourceResult(name, url, false, "书源不存在：$url")
+                        results.add(r)
+                        withContext(Dispatchers.Main) {
+                            resultView.append("❌ ${r.sourceName}  ${r.reason}\n")
+                            resultView.append("进度 ${index + 1}/${sources.size}  通过 $passed\n")
+                        }
+                        return@forEachIndexed
+                    }
+                    val result = runCatching {
+                        val book = provider?.invoke(url) ?: Book(
+                            bookUrl = "${url}#verify",
+                            name = name,
+                            origin = url
+                        )
+                        KeywordVerifier.verify(
+                            bookSource = source,
+                            book = book,
+                            chapterName = chapterName,
+                            must = must,
+                            ban = ban,
+                            semaphore = semaphore
+                        )
+                    }.getOrElse { error ->
+                        io.legado.app.constant.AppLog.put("关键词校验异常：$name", error)
+                        KeywordVerifier.SourceResult(
+                            name, url, false,
+                            "校验异常：${error.localizedMessage ?: error.javaClass.simpleName}"
+                        )
+                    }
+                    results.add(result)
+                    if (result.passed) passed++
+                    withContext(Dispatchers.Main) {
+                        resultView.append(
+                            (if (result.passed) "✅ " else "❌ ") + result.sourceName +
+                                "  " + result.reason +
+                                (result.chapterTitle?.let { "  [" + it + "]" } ?: "") + "\n"
+                        )
+                        resultView.append("进度 ${index + 1}/${sources.size}  通过 $passed\n")
+                    }
                 }
-                if (source == null) {
-                    results.add(KeywordVerifier.SourceResult(name, url, false, "书源不存在"))
-                    return@forEachIndexed
-                }
-                val book = provider?.invoke(url) ?: Book(
-                    bookUrl = "${url}#verify",
-                    name = name,
-                    origin = url
-                )
-                val result = KeywordVerifier.verify(
-                    bookSource = source,
-                    book = book,
-                    chapterName = chapterName,
-                    must = must,
-                    ban = ban,
-                    semaphore = semaphore
-                )
-                results.add(result)
-                if (result.passed) passed++
+            } catch (error: Throwable) {
+                io.legado.app.constant.AppLog.put("关键词校验整体异常", error)
                 withContext(Dispatchers.Main) {
                     resultView.append(
-                        (if (result.passed) "✅ " else "❌ ") + result.sourceName +
-                            "  " + result.reason +
-                            (result.chapterTitle?.let { "  [" + it + "]" } ?: "") + "\n"
+                        "\n校验过程异常：${error.localizedMessage ?: error.javaClass.simpleName}\n"
                     )
-                    resultView.append("进度 ${index + 1}/${sources.size}  通过 $passed\n")
                 }
-            }
-            withContext(Dispatchers.Main) {
-                resultView.append("\n完成：通过 $passed / 共 ${sources.size}")
-                button.isEnabled = true
+            } finally {
+                withContext(Dispatchers.Main) {
+                    resultView.append("\n完成：通过 $passed / 共 ${sources.size}")
+                    button.isEnabled = true
+                }
             }
         }
     }

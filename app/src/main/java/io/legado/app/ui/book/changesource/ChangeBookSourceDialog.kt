@@ -300,8 +300,11 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
             }
 
             R.id.menu_keyword_verify -> {
-                val sources = viewModel.bookMap.map { (url, book) ->
-                    book.originName.ifBlank { url } to url
+                // bookMap 的 key 是 book.primaryStr()（origin + bookUrl），不是书源 URL。
+                // 校验必须传 book.origin，否则 KeywordVerifyDialog 拿 primaryStr 去查
+                // bookSourceDao.getBookSource(url) 恒失败，界面只显示「完成：通过 0 / 共 1」。
+                val sources = viewModel.bookMap.values.map { book ->
+                    (book.originName.ifBlank { book.origin }) to book.origin
                 }
                 if (sources.isEmpty()) {
                     toastOnUi("还没有可校验的书源，先等搜索出结果")
@@ -310,7 +313,10 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
                         childFragmentManager,
                         sources,
                         io.legado.app.model.ReadBook.curTextChapter?.title,
-                    ) { url -> viewModel.bookMap[url] }
+                    ) { url ->
+                        viewModel.bookMap[url]
+                            ?: viewModel.bookMap.values.firstOrNull { it.origin == url }
+                    }
                 }
             }
 
