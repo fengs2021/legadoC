@@ -512,13 +512,10 @@ class DouyinVideoActivity : AppCompatActivity() {
             background = GradientDrawable().apply {
                 setColor(Color.argb(140, 0, 0, 0))
             }
-            layoutParams = FrameLayout.LayoutParams(
+            layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM
-            ).apply {
-                bottomMargin = 42.dpToPx()
-            }
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
         val currentTime = TextView(parent.context).apply {
             setTextColor(Color.WHITE)
@@ -548,14 +545,24 @@ class DouyinVideoActivity : AppCompatActivity() {
             background = GradientDrawable().apply {
                 setColor(Color.argb(110, 0, 0, 0))
             }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            addView(currentTime)
+            addView(seekBar)
+            addView(totalTime)
+        }
+        val bottomPanel = LinearLayout(parent.context).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM
             )
-            addView(currentTime)
-            addView(seekBar)
-            addView(totalTime)
+            // 进度条在视频名称上面，避免贴底不好点
+            addView(controls)
+            addView(title)
         }
         val loading = ProgressBar(parent.context).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -586,8 +593,7 @@ class DouyinVideoActivity : AppCompatActivity() {
         init {
             val root = itemView as FrameLayout
             root.addView(playerView)
-            root.addView(title)
-            root.addView(controls)
+            root.addView(bottomPanel)
             root.addView(loading)
             root.addView(error)
             root.setOnClickListener {
