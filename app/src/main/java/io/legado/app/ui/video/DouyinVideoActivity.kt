@@ -471,7 +471,7 @@ class DouyinVideoActivity : AppCompatActivity() {
     ) : RecyclerView.ViewHolder(
         FrameLayout(parent.context).apply {
             setBackgroundColor(Color.BLACK)
-            layoutParams = ViewPager2.LayoutParams(
+            layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
