@@ -36,6 +36,7 @@ import io.legado.app.help.CacheManager
 import io.legado.app.help.ReadRecordDailyHelper
 import io.legado.app.help.ReadRecordHelp
 import io.legado.app.help.book.getDanmaku
+import io.legado.app.help.book.isTextMedia
 import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
@@ -1022,8 +1023,10 @@ object VideoPlay : CoroutineScope by MainScope(){
                 book.durChapterTitle = chapter?.title
                 SourceCallBack.callBackBook(SourceCallBack.SAVE_READ, source as BookSource?, book, chapter, durTime.toString())
                 book.update()
-                appDb.readRecentBookDao.insert(ReadRecentBook(book.bookUrl, durTime))
-                ReadRecordWidgetStore.updateRecentSnapshot(book, durTime)
+                if (book.isTextMedia) {
+                    appDb.readRecentBookDao.insert(ReadRecentBook(book.bookUrl, durTime))
+                    ReadRecordWidgetStore.updateRecentSnapshot(book, durTime)
+                }
             }
             rssStar?.let {
                 it.durPos = durPos

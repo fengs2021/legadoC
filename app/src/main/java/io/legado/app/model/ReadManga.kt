@@ -18,6 +18,7 @@ import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.CacheManifestHelper
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.isTextMedia
 import io.legado.app.help.book.isSameNameAuthor
 import io.legado.app.help.book.readSimulating
 import io.legado.app.help.book.simulatedTotalChapterNum
@@ -359,8 +360,10 @@ object ReadManga : CoroutineScope by MainScope() {
                     }
                 }
                 appDb.bookDao.update(book)
-                appDb.readRecentBookDao.insert(ReadRecentBook(book.bookUrl, book.durChapterTime))
-                ReadRecordWidgetStore.updateRecentSnapshot(book, book.durChapterTime)
+                if (book.isTextMedia) {
+                    appDb.readRecentBookDao.insert(ReadRecentBook(book.bookUrl, book.durChapterTime))
+                    ReadRecordWidgetStore.updateRecentSnapshot(book, book.durChapterTime)
+                }
             }.onFailure {
                 AppLog.put("保存漫画阅读进度信息出错\n$it", it)
             }
