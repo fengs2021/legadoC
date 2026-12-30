@@ -132,6 +132,15 @@ class App : Application() {
                 val clearTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
                 appDb.searchBookDao.clearExpired(clearTime)
             }
+            // 音效规则 JSON 有 3.9MB、近千条正则：在应用启动的后台线程预热，
+            // 避免用户点朗读时才在主流程里首次解析/编译，拖慢首段起播。
+            runCatching {
+                if (io.legado.app.help.sound.SoundRuleMode.of(AppConfig.aloudSoundRuleMode) !=
+                    io.legado.app.help.sound.SoundRuleMode.OFF
+                ) {
+                    io.legado.app.help.sound.SoundRuleEngine.warmUpRules()
+                }
+            }
             RuleBigDataHelp.clearInvalid()
             BookHelp.clearInvalidCache()
             Backup.clearCache()

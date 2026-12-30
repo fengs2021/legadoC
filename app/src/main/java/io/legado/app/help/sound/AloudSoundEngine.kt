@@ -79,7 +79,7 @@ class AloudSoundEngine(
             timeline = cachedTimeline
             log("挂载：书=" + (bookUrl ?: "<空>") + " 章=" + chapterIndex +
                     " 音效替换=" + SoundRuleMode.of(AppConfig.aloudSoundRuleMode).title +
-                    " 规则可用=" + SoundRuleEngine.isAvailable +
+                    " 规则可用=" + (ruleMode != SoundRuleMode.OFF && SoundRuleEngine.isAvailable) +
                     " 配乐开关=" + AppConfig.aloudBgmEnabled +
                     " AI匹配=" + AppConfig.aloudSoundAiMatch +
                     " 手动规则=" + cfg.effectRules.size +
@@ -120,8 +120,10 @@ class AloudSoundEngine(
             ensureBgmPlayable(chapterIndex)
             runCatching { BgmLibrary.entries() }
                 .onFailure { AppLog.put("音乐库扫描失败", it) }
-            runCatching { localMatcher.build() }
-                .onFailure { AppLog.put("本地音效索引构建失败", it) }
+            if (ruleMode != SoundRuleMode.OFF) {
+                runCatching { localMatcher.build() }
+                    .onFailure { AppLog.put("本地音效索引构建失败", it) }
+            }
         }
     }
 
