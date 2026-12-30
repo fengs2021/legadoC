@@ -329,8 +329,12 @@ class AloudSoundEngine(
                     .onFailure { AppLog.put("音效触发异常", it) }
             }
             io.legado.app.help.tts.AloudPerfProbe.measure("音效.触发cue") { fireCuesUpTo(0) }
-            if (pendingCues.isEmpty()) {
-                // 没有 AI 时间线：走本地关键词匹配，保证开关打开就能听到声音
+            // 没有可用 cue（AI 未生成、规则只命中缺文件、或本段无规则）时走本地关键词匹配。
+            // 以前只要规则有 cue 就彻底跳过本地匹配，缺文件时整段静音，表现为“匹配很少”。
+            val hasPlayableCue = pendingCues.any {
+                SoundPackManager.findByName(it.effectName)?.isFile == true
+            }
+            if (!hasPlayableCue) {
                 val hit = io.legado.app.help.tts.AloudPerfProbe.measure("音效.本地匹配") {
                     runCatching { localMatcher.match(text.orEmpty()) }.getOrNull()
                 }

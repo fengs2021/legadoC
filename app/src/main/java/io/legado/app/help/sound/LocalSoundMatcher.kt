@@ -17,8 +17,8 @@ class LocalSoundMatcher {
     private var keywordIndex: Map<String, List<SoundLibraryIndex.Entry>> = emptyMap()
     /** 音效名 → 本地文件（只在已下载的包里找） */
     private var fileIndex: Map<String, File> = emptyMap()
-    private var lastPlayAt = 0L
-    private var lastEffectName = ""
+    private var lastAnyPlayAt = 0L
+    private val lastPlayByKey = HashMap<String, Long>()
 
     val isReady: Boolean get() = keywordIndex.isNotEmpty() && fileIndex.isNotEmpty()
 
@@ -84,7 +84,9 @@ class LocalSoundMatcher {
     fun match(text: String): Pair<File, String>? {
         if (text.isBlank() || !isReady) return null
         val now = System.currentTimeMillis()
-        if (now - lastPlayAt < COOLDOWN_MS) return null
+        // 只限制过密的连续触发，不再做「整段全局 6 秒」的一刀切；
+        // 同一个音效单独冷却，避免同一场景反复响同一个声音。
+        if (now - lastAnyPlayAt < MIN_INTERVAL_MS) return null
         val hits = HashMap<String, Int>()
         val chars = text.length
         var i = 0
@@ -93,6 +95,7 @@ class LocalSoundMatcher {
             if (ch in STOP) { i++; continue }
             // 关键词库里绝大多数是 2 字词，但也有近 6000 条 3~19 字的长词；
             // 只查 1~2 字会让这些长词永远匹配不到，命中率被严重压低。
+            // 扩大到 10 字，覆盖绝大多数长关键词，同时控制单段扫描成本。
             for (len in 1..MAX_KEYWORD_LEN) {
                 if (i + len > chars) break
                 val candidate = text.substring(i, i + len)
@@ -111,26 +114,29 @@ class LocalSoundMatcher {
             .filter { it.value >= MIN_SCORE }
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.length })
             .firstOrNull() ?: return null
-        if (best.key == lastEffectName) return null
+        val lastSame = lastPlayByKey[best.key] ?: 0L
+        if (now - lastSame < SAME_EFFECT_COOLDOWN_MS) return null
         val file = fileIndex[best.key] ?: return null
-        lastPlayAt = now
-        lastEffectName = best.key
+        lastAnyPlayAt = now
+        lastPlayByKey[best.key] = now
         ReadAloudDebugLog.add(TAG, "本地命中：" + best.key + "（得分 " + best.value + "）" + file.name)
         return file to best.key
     }
 
     fun reset() {
-        lastPlayAt = 0L
-        lastEffectName = ""
+        lastAnyPlayAt = 0L
+        lastPlayByKey.clear()
     }
 
     companion object {
         const val TAG = "音效"
-        const val COOLDOWN_MS = 6000L
-        const val MIN_SCORE = 3
+        const val MIN_INTERVAL_MS = 900L
+        const val SAME_EFFECT_COOLDOWN_MS = 5500L
+        /** 命中阈值从 3 降到 2：两个字的精准关键词也能触发，再靠同音效冷却防刷屏。 */
+        const val MIN_SCORE = 2
 
-        /** 关键词最长长度：库里最长 19 字，按 6 字截断覆盖绝大多数长词且不至于太慢 */
-        const val MAX_KEYWORD_LEN = 6
+        /** 关键词最长长度：库里最长 19 字，取 10 字兼顾覆盖与扫描成本 */
+        const val MAX_KEYWORD_LEN = 10
         val STOP: Set<Char> = "的了是一不有着我你他她它们在这那上下中大小多少个把被让给对从向到过还很就都要会能可所只又再".toSet()
 
         /** 音效包内容变化（下载完成 / 目录切换）时置脏，所有实例下次都会重建索引。 */
