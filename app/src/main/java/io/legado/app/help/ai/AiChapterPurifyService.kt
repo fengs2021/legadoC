@@ -68,6 +68,8 @@ object AiChapterPurifyService {
         // 旧版把 AI 净化结果生成为 ReplaceRule；升级到净化正文层后，清掉历史生成规则，避免规则库膨胀。
         runCatching { appDb.replaceRuleDao.deleteByGroup(RULE_GROUP) }
             .onFailure { AppLog.put("AI净化旧规则清理失败", it) }
+        runCatching { ContentProcessor.upReplaceRules() }
+            .onFailure { AppLog.put("AI净化旧规则清理后刷新失败", it) }
         chapters.forEach { chapter ->
             currentCoroutineContext().ensureActive()
             val cachedContent = BookHelp.getRawContent(book, chapter)
