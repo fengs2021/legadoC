@@ -87,7 +87,9 @@ object AiChapterPurifyService {
             // 避免刷新一章连坐重处理后续章节。
             val chapterForce = force && chapter.index == startChapterIndex
             val existingRecord = appDb.aiChapterPurifyRecordDao.get(book.bookUrl, chapter.index)
+            val hasPurifiedLayer = BookHelp.getPurifiedContent(book, chapter) != null
             if (!chapterForce &&
+                hasPurifiedLayer &&
                 existingRecord?.contentFingerprint == fingerprint &&
                 existingRecord.state == AiChapterPurifyRecord.STATE_COMPLETED &&
                 purifyTypesCovered(existingRecord, enabledTypes)
@@ -291,7 +293,8 @@ object AiChapterPurifyService {
         val existing = appDb.aiChapterPurifyRecordDao.get(book.bookUrl, chapterIndex)
         if (existing != null) {
             // 幂等：指纹未变、已 COMPLETED、且已覆盖当前全部启用类型时不重复标记
-            if (existing.contentFingerprint == fingerprint &&
+            if (BookHelp.getPurifiedContent(book, chapter) != null &&
+                existing.contentFingerprint == fingerprint &&
                 existing.state == AiChapterPurifyRecord.STATE_COMPLETED &&
                 purifyTypesCovered(existing, enabledTypes)
             ) {
