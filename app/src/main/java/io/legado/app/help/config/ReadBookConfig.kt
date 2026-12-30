@@ -451,6 +451,14 @@ object ReadBookConfig {
 
     //配置写入读取
     var readBodyToLh = appCtx.getPrefBoolean(PreferKey.readBodyToLh, true)
+    /** 阅读页角色标注开关（动态读偏好，设置页切换后立即生效）。 */
+    val showRoleAnnotation: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.showRoleAnnotation, true)
+
+    /** 角色标注上下偏移，单位 dp（正数向上）。 */
+    val roleAnnotationOffset: Int
+        get() = appCtx.getPrefInt(PreferKey.roleAnnotationOffset, 0)
+
     var autoReadSpeed = appCtx.getPrefInt(PreferKey.autoReadSpeed, 10)
         set(value) {
             field = value

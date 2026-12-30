@@ -77,6 +77,10 @@ object PreferKey {
     const val aiMultiVoice = "aiMultiVoice"
     /** 朗读页角色标注：开启后朗读按分镜角色切换音色，并在阅读页展示角色名。 */
     const val readAloudRoleMark = "readAloudRoleMark"
+    /** 阅读页显示对话角色标注：按 AI 分镜在正文左引号上方绘制角色名，点击可进入角色编辑。 */
+    const val showRoleAnnotation = "showRoleAnnotation"
+    /** 角色标注上下偏移（dp）：正数向上、负数向下。 */
+    const val roleAnnotationOffset = "roleAnnotationOffset"
 
     /** 禁止弹出验证/内置浏览器：书源请求需要人机验证时直接失败，不弹 WebView。 */
     const val preventSourceVerification = "preventSourceVerification"
@@ -152,6 +156,7 @@ object PreferKey {
     const val aiChapterPurifyTypoEnabled = "aiChapterPurifyTypoEnabled"
     const val aiChapterPurifyNoiseEnabled = "aiChapterPurifyNoiseEnabled"
     const val aiChapterPurifyAdEnabled = "aiChapterPurifyAdEnabled"
+    const val aiChapterPurifyDialogueEnabled = "aiChapterPurifyDialogueEnabled"
     const val aiChapterPurifySummaryEnabled = "aiChapterPurifySummaryEnabled"
     const val aiCreationReuseCurrentModel = "aiCreationReuseCurrentModel"
     const val aiCreationProvider = "aiCreationProvider"

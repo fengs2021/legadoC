@@ -44,6 +44,7 @@ object StoryboardCacheStore {
         val target = File(dir, "$key.json")
         if (target.exists()) target.delete()
         tmp.renameTo(target)
+        chapterLookup.clear()
     }
 
     fun load(key: String): ChapterStoryboard? {
@@ -58,6 +59,7 @@ object StoryboardCacheStore {
     }
 
     fun delete(key: String) {
+        chapterLookup.clear()
         File(cacheDirectory(), "$key.json").delete()
     }
 
@@ -74,12 +76,29 @@ object StoryboardCacheStore {
             )
     }
 
+    private val chapterLookup = HashMap<String, ChapterStoryboard?>()
+
+    /** 按书 + 章节找分镜缓存（不依赖 provider/model/内容 hash，供阅读页角色标注使用）。 */
+    @Synchronized
+    fun findByChapter(bookUrl: String, chapterIndex: Int, chapterTitle: String): ChapterStoryboard? {
+        val key = "$bookUrl|$chapterIndex|$chapterTitle"
+        if (chapterLookup.containsKey(key)) return chapterLookup[key]
+        val found = list().firstOrNull { (_, storyboard) ->
+            storyboard.bookUrl == bookUrl &&
+                (storyboard.chapterIndex == chapterIndex || storyboard.chapterTitle == chapterTitle)
+        }?.second
+        chapterLookup[key] = found
+        return found
+    }
+
     fun clear() {
+        chapterLookup.clear()
         cacheDirectory().deleteRecursively()
     }
 
     /** 删除指定书的分镜缓存：缓存 JSON 自带 bookUrl，按其精确匹配，不影响其他书。 */
     fun clearBook(bookUrl: String) {
+        chapterLookup.clear()
         list().forEach { (key, storyboard) ->
             if (storyboard.bookUrl == bookUrl) {
                 delete(key)

@@ -28,6 +28,10 @@ import io.legado.app.data.entities.Bookmark
 import io.legado.app.data.entities.BookmarkStyle
 import io.legado.app.data.entities.HighlightRule
 import io.legado.app.help.book.BookContent
+import io.legado.app.help.tts.StoryboardCacheStore
+import io.legado.app.help.tts.StoryboardSegmentType
+import io.legado.app.ui.book.read.page.entities.RoleAnnotation
+import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.getBookSource
 import io.legado.app.help.book.isEpub
@@ -47,7 +51,6 @@ import io.legado.app.ui.book.read.page.entities.ReviewButton
 import io.legado.app.ui.book.read.page.entities.column.HiddenReviewColumn
 import io.legado.app.ui.book.read.page.entities.column.HiddenReviewSpan
 import io.legado.app.ui.book.read.page.entities.column.ImageColumn
-import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.fastSum
 import io.legado.app.utils.getTextWidthsCompat
@@ -242,6 +245,7 @@ class TextChapterLayout(
                 BookHelp.saveImages(bookSource, book, bookChapter, bookContent.toString())
             }
             getTextChapter(book, bookChapter, displayTitle, bookContent)
+            attachRoleAnnotations(book, bookChapter, displayTitle)
         }.onError {
             exception = it
             onException(it)
@@ -251,6 +255,65 @@ class TextChapterLayout(
             isCompleted = true
         }
         job.start()
+    }
+
+    /**
+     * 把 AI 分镜里的对话 speaker 映射到当前章节的排版行：
+     * 只取对话段（character/dialogue）且有角色名的段，落到正文左引号所在行，
+     * 供 TextLine 绘制红字并支持点击。
+     */
+    private suspend fun attachRoleAnnotations(
+        book: Book,
+        bookChapter: BookChapter,
+        displayTitle: String
+    ) {
+        if (!io.legado.app.help.config.ReadBookConfig.showRoleAnnotation) return
+        val storyboard = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            StoryboardCacheStore.findByChapter(book.bookUrl, bookChapter.index, displayTitle)
+        } ?: return
+        val dialogueSegments = storyboard.allSegments().filter {
+            it.type == StoryboardSegmentType.DIALOGUE && !it.speakerName.isNullOrBlank()
+        }
+        if (dialogueSegments.isEmpty()) return
+        val paint = ChapterProvider.contentPaint
+        val labelScale = 0.56f
+        val paragraphs = textChapter.paragraphs
+        dialogueSegments.forEach { segment ->
+            val segmentText = segment.text.trim()
+            if (segmentText.isEmpty()) return@forEach
+            val paragraph = paragraphs.firstOrNull { paragraph ->
+                paragraph.text.contains(segmentText) ||
+                    segmentText.contains(paragraph.text.take(24))
+            } ?: paragraphs.getOrNull(segment.paragraphIndex)
+            if (paragraph == null) return@forEach
+            val lines = paragraph.textLines
+            if (lines.isEmpty()) return@forEach
+            val quoteLine = lines.firstOrNull { line ->
+                line.columns.filterIsInstance<TextColumn>().any {
+                    it.charData.contains("“") || it.charData.contains("「")
+                }
+            } ?: lines.firstOrNull() ?: return@forEach
+            val quoteColumn = quoteLine.columns.filterIsInstance<TextColumn>().firstOrNull {
+                it.charData.contains("“") || it.charData.contains("「")
+            }
+            val start = quoteColumn?.start ?: (quoteLine.startX + quoteLine.indentWidth)
+            val name = segment.speakerName.orEmpty()
+            val labelWidth = paint.measureText(name) * labelScale
+            val exists = quoteLine.roleAnnotations.any { it.name == name }
+            if (!exists) {
+                quoteLine.roleAnnotations.add(
+                    RoleAnnotation(
+                        name = name,
+                        gender = segment.speakerGender,
+                        characterId = segment.characterId,
+                        castRoleId = segment.castRoleId,
+                        labelStart = start,
+                        labelEnd = start + labelWidth
+                    )
+                )
+            }
+        }
+        textChapter.pages.forEach { it.invalidateAll() }
     }
 
     fun cancel() {

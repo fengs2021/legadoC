@@ -3014,4 +3014,10 @@
     <string name="check_chapter_key_required">Enter a chapter name keyword first</string>
     <string name="douyin_mode">Douyin</string>
     <string name="discover_source_type_image">Comic</string>
+    <string name="show_role_annotation">显示对话角色标注</string>
+    <string name="show_role_annotation_summary">在正文左双引号上方显示 AI 识别出的角色名字，点击可编辑角色</string>
+    <string name="role_annotation_offset">角色标注上下偏移</string>
+    <string name="role_annotation_offset_summary">调整角色名字显示位置的上下偏移量（dp）。正数向上，负数向下</string>
+    <string name="ai_chapter_purify_dialogue">Correct dialogue quotes</string>
+    <string name="ai_chapter_purify_dialogue_summary">Add Chinese double quotes around all spoken dialogue; remove stray double quotes from non-dialogue text.</string>
 </resources>

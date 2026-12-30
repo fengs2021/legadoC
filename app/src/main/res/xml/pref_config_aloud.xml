@@ -9,6 +9,23 @@
         android:summary="@string/read_aloud_role_mark_summary"
         app:iconSpaceReserved="false" />
 
+    <io.legado.app.lib.prefs.SwitchPreference
+        android:defaultValue="true"
+        android:key="showRoleAnnotation"
+        android:title="@string/show_role_annotation"
+        android:summary="@string/show_role_annotation_summary"
+        app:iconSpaceReserved="false" />
+
+    <io.legado.app.lib.prefs.EditTextPreference
+        android:defaultValue="0"
+        android:dependency="showRoleAnnotation"
+        android:inputType="numberSigned"
+        android:key="roleAnnotationOffset"
+        android:maxLines="1"
+        android:title="@string/role_annotation_offset"
+        android:summary="@string/role_annotation_offset_summary"
+        app:iconSpaceReserved="false" />
+
     <io.legado.app.lib.prefs.Preference
         android:key="read_aloud_log"
         android:title="@string/read_aloud_log_title"

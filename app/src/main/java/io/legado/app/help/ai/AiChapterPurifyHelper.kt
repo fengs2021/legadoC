@@ -69,7 +69,7 @@ sealed interface AiChapterPurifyProgress {
 
 object AiChapterPurifyHelper {
 
-    private val supportedTypes = setOf("typo", "noise", "ad")
+    private val supportedTypes = setOf("typo", "noise", "ad", "dialogue")
     private val presentationMarkupRegex = Regex(
         "<img\\b[^>]*>",
         RegexOption.IGNORE_CASE
@@ -114,7 +114,8 @@ object AiChapterPurifyHelper {
         require(
             AiChapterPurifyConfig.typoEnabled ||
                 AiChapterPurifyConfig.noiseEnabled ||
-                AiChapterPurifyConfig.adEnabled
+                AiChapterPurifyConfig.adEnabled ||
+                AiChapterPurifyConfig.dialogueEnabled
         ) { "请至少启用一种净化类型" }
 
         val enabledTypes = AiChapterPurifyConfig.enabledTypes()
@@ -277,6 +278,10 @@ object AiChapterPurifyHelper {
             For ad, return only id and type. Do not return old or new. The client will remove the complete B paragraph.
             For typo and noise, old must be an exact contiguous substring of that paragraph's normalized input,
             and new must contain the intended replacement. The client maps old back to B before storing the rule.
+            For dialogue, old must also be an exact contiguous substring. new must be the corrected text:
+            add Chinese double quotes “ ” around every spoken utterance, and remove double quotes used
+            in narration, inner thoughts, titles, or other non-dialogue text. Do not change wording, order,
+            or any other punctuation. Do not double-wrap dialogue that already has correct quotes.
             For noise, do not rewrite normal prose. Return an empty rules array when uncertain.
             Never return HTML tags, image data, base64 data, SVG markup, or click metadata as a rule.
             Those are presentation artifacts removed from the model input, not chapter text.
@@ -430,6 +435,14 @@ object AiChapterPurifyHelper {
                 if (new.isBlank() && old.length < 4) {
                     throw AiChapterPurifyException(
                         "AI 返回的净化规则无效：第 $position 条噪声规则内容过短"
+                    )
+                }
+            }
+
+            "dialogue" -> {
+                if (old.length < 2) {
+                    throw AiChapterPurifyException(
+                        "AI 返回的净化规则无效：第 $position 条对话修正规则内容过短"
                     )
                 }
             }

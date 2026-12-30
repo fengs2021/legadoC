@@ -50,7 +50,8 @@ object AiChapterPurifyService {
                 "replaceEnabled=${book.getUseReplaceRule()}\n" +
                 "types=typo:${AiChapterPurifyConfig.typoEnabled}," +
                 "noise:${AiChapterPurifyConfig.noiseEnabled}," +
-                "ad:${AiChapterPurifyConfig.adEnabled}"
+                "ad:${AiChapterPurifyConfig.adEnabled}," +
+                "dialogue:${AiChapterPurifyConfig.dialogueEnabled}"
         )
         val chapters = appDb.bookChapterDao.getChapterList(
             book.bookUrl,

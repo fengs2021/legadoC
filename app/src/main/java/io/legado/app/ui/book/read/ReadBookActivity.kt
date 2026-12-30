@@ -114,6 +114,8 @@ import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
 import io.legado.app.ui.book.changesource.ChangeChapterSourceDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.read.config.IllustrationEditDialog
+import io.legado.app.ui.book.read.config.AiRoleEditDialog
+import io.legado.app.ui.book.read.config.AiMultiVoiceDialog
 import io.legado.app.ui.book.read.config.AutoReadDialog
 import io.legado.app.ui.book.read.config.BluetoothKeyMapping
 import io.legado.app.ui.book.read.config.BluetoothKeyMappingDialog
@@ -136,6 +138,7 @@ import io.legado.app.ui.book.read.page.SelectionHandleDrawable
 import io.legado.app.ui.book.read.page.delegate.ScrollPageDelegate
 import io.legado.app.ui.book.read.page.entities.PageDirection
 import io.legado.app.ui.book.read.page.entities.ReviewButton
+import io.legado.app.ui.book.read.page.entities.RoleAnnotation
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextPage
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
@@ -3230,6 +3233,17 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun clickImg(click: String, src: String) {
         BookImgClick.clickImg(this, lifecycleScope, click, src, ReadBook.curTextChapter?.chapter)
+    }
+
+    /**
+     * 阅读页红字角色标注点击：正式角色直接进编辑，临时角色进本书角色管理页。
+     */
+    override fun onRoleAnnotationClick(annotation: RoleAnnotation) {
+        if (annotation.characterId > 0L) {
+            AiRoleEditDialog.show(supportFragmentManager, annotation.characterId)
+        } else {
+            AiMultiVoiceDialog.show(supportFragmentManager, openRoles = true)
+        }
     }
 
     /**

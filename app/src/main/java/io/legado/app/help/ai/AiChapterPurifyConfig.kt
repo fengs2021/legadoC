@@ -21,7 +21,7 @@ data class AiChapterPurifyModelTarget(
 
 object AiChapterPurifyConfig {
 
-    val supportedTypes = listOf("ad", "typo", "noise")
+    val supportedTypes = listOf("ad", "typo", "noise", "dialogue")
 
     const val DEFAULT_CHAPTER_COUNT = 2
     const val DEFAULT_SEGMENT_LIMIT = 10_000
@@ -59,6 +59,7 @@ object AiChapterPurifyConfig {
         - typo：非常明确的错别字、OCR 错字或异体字；old 和 new 至少两个字符，不改写文风。
         - noise：正文中夹杂的异常字符、数字编号、乱码或站名污染；不得补写正文。
         - ad：完整且明确与作品正文无关的广告、引流、群号、网址推广或盗版说明；new 必须为空字符串。
+        - dialogue：修正对话双引号。给所有人物说话内容准确加上中文双引号“”，并去掉叙述、心理、标题等非对话内容里误用的双引号；不得改动文字本身、语序或标点以外的内容，已有正确双引号不要重复添加。
 
         段落编号由客户端在输入预处理完成后追加，必须使用编号定位原始段落。
         对 ad 只返回 id 和 type，不返回 old 或 new；程序会根据 id 删除 B 中的完整广告段落。
@@ -221,10 +222,15 @@ object AiChapterPurifyConfig {
         get() = appCtx.getPrefBoolean(PreferKey.aiChapterPurifyAdEnabled, true)
         set(value) = appCtx.putPrefBoolean(PreferKey.aiChapterPurifyAdEnabled, value)
 
+    var dialogueEnabled: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.aiChapterPurifyDialogueEnabled, true)
+        set(value) = appCtx.putPrefBoolean(PreferKey.aiChapterPurifyDialogueEnabled, value)
+
     fun isTypeEnabled(type: String): Boolean = when (type.lowercase()) {
         "typo" -> typoEnabled
         "noise" -> noiseEnabled
         "ad" -> adEnabled
+        "dialogue" -> dialogueEnabled
         else -> false
     }
 

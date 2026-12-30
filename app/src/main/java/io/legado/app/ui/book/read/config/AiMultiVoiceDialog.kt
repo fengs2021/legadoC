@@ -62,8 +62,12 @@ import kotlinx.coroutines.withContext
 class AiMultiVoiceDialog : BaseDialogFragment(R.layout.dialog_ai_multi_voice) {
 
     companion object {
-        fun show(manager: FragmentManager) {
-            AiMultiVoiceDialog().show(manager, "aiMultiVoiceDialog")
+        private const val KEY_OPEN_ROLES = "openRoles"
+
+        fun show(manager: FragmentManager, openRoles: Boolean = false) {
+            AiMultiVoiceDialog().apply {
+                arguments = Bundle().apply { putBoolean(KEY_OPEN_ROLES, openRoles) }
+            }.show(manager, "aiMultiVoiceDialog")
         }
     }
 
@@ -85,6 +89,9 @@ class AiMultiVoiceDialog : BaseDialogFragment(R.layout.dialog_ai_multi_voice) {
         initTab()
         initSettingsPage()
         initRolesPage()
+        if (arguments?.getBoolean(KEY_OPEN_ROLES, false) == true) {
+            binding.tabLayout.getTabAt(1)?.select()
+        }
     }
 
     private fun initTab() {
