@@ -17,6 +17,7 @@ import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
 import io.legado.app.utils.compress.ZipUtils
 import io.legado.app.utils.createFolderReplace
+import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.externalCache
 import io.legado.app.utils.externalFiles
 import io.legado.app.utils.fromJsonArray
@@ -457,7 +458,11 @@ object ReadBookConfig {
 
     /** 角色标注上下偏移，单位 dp（正数向上）。 */
     val roleAnnotationOffset: Int
-        get() = appCtx.getPrefInt(PreferKey.roleAnnotationOffset, 0)
+        get() = when (val raw = appCtx.defaultSharedPreferences.all[PreferKey.roleAnnotationOffset]) {
+            is Number -> raw.toInt()
+            is String -> raw.toIntOrNull() ?: 0
+            else -> 0
+        }
 
     var autoReadSpeed = appCtx.getPrefInt(PreferKey.autoReadSpeed, 10)
         set(value) {

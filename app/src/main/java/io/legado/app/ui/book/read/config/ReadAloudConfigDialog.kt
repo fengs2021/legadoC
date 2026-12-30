@@ -92,6 +92,14 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             }
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+            // roleAnnotationOffset 是 EditTextPreference（字符串），旧版本 getPrefInt 曾把它写回成 Integer，
+            // 这里在加载偏好前归一化成字符串，避免 SharedPreferencesImpl.getString 的 ClassCastException。
+            preferenceManager.sharedPreferences?.let { sp ->
+                val raw = sp.all[PreferKey.roleAnnotationOffset]
+                if (raw is Number) {
+                    sp.edit().putString(PreferKey.roleAnnotationOffset, raw.toString()).apply()
+                }
+            }
             addPreferencesFromResource(R.xml.pref_config_aloud)
             initReadAloudLogEntry()
             upSpeakEngineSummary()

@@ -189,7 +189,8 @@ fun Context.getPrefInt(key: String, defValue: Int = 0): Int {
             is Boolean -> if (raw) 1 else 0
             else -> null
         } ?: return defValue
-        defaultSharedPreferences.edit { putInt(key, value) }
+        // 只做读取兼容，不把原值改写成 Int：EditTextPreference 等字符串偏好会被写坏，
+        // 下次打开设置页时 SharedPreferencesImpl.getString 会 ClassCastException。
         value
     }
 }
