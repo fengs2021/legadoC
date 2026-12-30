@@ -276,10 +276,11 @@ data class TextLine(
         if (roleAnnotations.isEmpty()) return null
         val labelSize = (ChapterProvider.contentPaint.textSize * 0.56f).coerceAtLeast(8f)
         val lineTopAbs = lineTop + relativeOffset
-        val top = lineTopAbs - labelSize * 1.55f
-        val bottom = lineTopAbs - labelSize * 0.05f
+        // 红字基线在本行顶部上方；命中区上下放宽，避免必须精确点在小字上。
+        val top = lineTopAbs - labelSize * 2.6f
+        val bottom = lineTopAbs + height * 0.35f
         if (y !in top..bottom) return null
-        return roleAnnotations.firstOrNull { x >= it.labelStart - 2f && x <= it.labelEnd + 2f }
+        return roleAnnotations.firstOrNull { x >= it.labelStart - 12f && x <= it.labelEnd + 12f }
     }
 
     /**

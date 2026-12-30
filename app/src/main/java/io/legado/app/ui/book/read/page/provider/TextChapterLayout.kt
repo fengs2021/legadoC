@@ -272,36 +272,46 @@ class TextChapterLayout(
             StoryboardCacheStore.findByChapter(book.bookUrl, bookChapter.index, displayTitle)
         } ?: return
         val dialogueSegments = storyboard.allSegments().filter {
-            it.type == StoryboardSegmentType.DIALOGUE && !it.speakerName.isNullOrBlank()
+            (it.type == StoryboardSegmentType.DIALOGUE || it.type == StoryboardSegmentType.THOUGHT) &&
+                !it.speakerName.isNullOrBlank()
         }
         if (dialogueSegments.isEmpty()) return
         val paint = ChapterProvider.contentPaint
         val labelScale = 0.56f
         val paragraphs = textChapter.paragraphs
         dialogueSegments.forEach { segment ->
-            val segmentText = segment.text.trim()
-            if (segmentText.isEmpty()) return@forEach
+            val rawText = segment.text.trim()
+            if (rawText.isEmpty()) return@forEach
+            val normalizedText = rawText.trim('“', '”', '「', '」', '"', '\'', '　', ' ')
+                .ifBlank { rawText.take(12) }
             val paragraph = paragraphs.firstOrNull { paragraph ->
-                paragraph.text.contains(segmentText) ||
-                    segmentText.contains(paragraph.text.take(24))
+                paragraph.text.contains(rawText) ||
+                    paragraph.text.contains(normalizedText) ||
+                    normalizedText.contains(paragraph.text.take(16))
             } ?: paragraphs.getOrNull(segment.paragraphIndex)
             if (paragraph == null) return@forEach
             val lines = paragraph.textLines
             if (lines.isEmpty()) return@forEach
-            val quoteLine = lines.firstOrNull { line ->
+            val line = lines.firstOrNull { line ->
+                line.text.contains(normalizedText.take(16)) ||
+                    line.columns.filterIsInstance<TextColumn>().any { column ->
+                        normalizedText.contains(column.charData) || column.charData in normalizedText
+                    }
+            } ?: lines.firstOrNull { line ->
                 line.columns.filterIsInstance<TextColumn>().any {
                     it.charData.contains("“") || it.charData.contains("「")
                 }
             } ?: lines.firstOrNull() ?: return@forEach
-            val quoteColumn = quoteLine.columns.filterIsInstance<TextColumn>().firstOrNull {
+            val quoteColumn = line.columns.filterIsInstance<TextColumn>().firstOrNull {
                 it.charData.contains("“") || it.charData.contains("「")
             }
-            val start = quoteColumn?.start ?: (quoteLine.startX + quoteLine.indentWidth)
+            val start = quoteColumn?.start ?: (line.startX + line.indentWidth)
             val name = segment.speakerName.orEmpty()
+            if (name.isBlank()) return@forEach
             val labelWidth = paint.measureText(name) * labelScale
-            val exists = quoteLine.roleAnnotations.any { it.name == name }
+            val exists = line.roleAnnotations.any { it.name == name && kotlin.math.abs(it.labelStart - start) < 2f }
             if (!exists) {
-                quoteLine.roleAnnotations.add(
+                line.roleAnnotations.add(
                     RoleAnnotation(
                         name = name,
                         gender = segment.speakerGender,

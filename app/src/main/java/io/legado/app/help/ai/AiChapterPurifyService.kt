@@ -7,6 +7,9 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
+import io.legado.app.help.tts.AiTtsStoryboardHelper
+import io.legado.app.help.tts.AiStoryboardBatchAnalyzer
+import io.legado.app.help.tts.TtsCacheStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -91,8 +94,7 @@ object AiChapterPurifyService {
             if (!chapterForce &&
                 hasPurifiedLayer &&
                 existingRecord?.contentFingerprint == fingerprint &&
-                existingRecord.state == AiChapterPurifyRecord.STATE_COMPLETED &&
-                purifyTypesCovered(existingRecord, enabledTypes)
+                existingRecord.state == AiChapterPurifyRecord.STATE_COMPLETED
             ) {
                 skippedCompleted++
                 AppLog.putAi(
@@ -205,6 +207,23 @@ object AiChapterPurifyService {
                     "CHAPTER_PURIFY PURIFIED_TEXT_SAVED chapter=${chapter.index + 1}\n" +
                         "chars=${purifiedText.length}"
                 )
+                // 正文层变化后：清当前章 TTS 缓存，重新生成分镜并同步角色分析。
+                runCatching { TtsCacheStore.deleteChapter(book, chapter) }
+                    .onFailure { AppLog.putAi("CHAPTER_PURIFY TTS_CACHE_CLEAR_FAILED chapter=${chapter.index + 1}", it) }
+                runCatching {
+                    AiStoryboardBatchAnalyzer.analyzeChapterByContent(
+                        book = book,
+                        chapterIndex = chapter.index,
+                        chapterTitle = chapter.title ?: "",
+                        content = purifiedText,
+                        force = true
+                    )
+                }.onFailure {
+                    AppLog.putAi(
+                        "CHAPTER_PURIFY STORYBOARD_REFRESH_FAILED chapter=${chapter.index + 1}",
+                        it
+                    )
+                }
                 appDb.aiChapterPurifyRecordDao.insert(
                     AiChapterPurifyRecord(
                         bookUrl = book.bookUrl,
@@ -295,8 +314,7 @@ object AiChapterPurifyService {
             // 幂等：指纹未变、已 COMPLETED、且已覆盖当前全部启用类型时不重复标记
             if (BookHelp.getPurifiedContent(book, chapter) != null &&
                 existing.contentFingerprint == fingerprint &&
-                existing.state == AiChapterPurifyRecord.STATE_COMPLETED &&
-                purifyTypesCovered(existing, enabledTypes)
+                existing.state == AiChapterPurifyRecord.STATE_COMPLETED
             ) {
                 return
             }
