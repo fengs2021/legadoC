@@ -114,7 +114,6 @@ import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
 import io.legado.app.ui.book.changesource.ChangeChapterSourceDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.read.config.IllustrationEditDialog
-import io.legado.app.ui.book.read.config.AiRoleEditDialog
 import io.legado.app.ui.book.read.config.AiMultiVoiceDialog
 import io.legado.app.ui.book.read.config.AutoReadDialog
 import io.legado.app.ui.book.read.config.BluetoothKeyMapping
@@ -3236,17 +3235,13 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     /**
-     * 阅读页红字角色标注点击：正式角色直接进编辑，临时角色进本书角色管理页。
+     * 阅读页红字角色标注点击：正式角色与临时角色统一打开角色管理页。
      */
     override fun onRoleAnnotationClick(annotation: RoleAnnotation) {
         io.legado.app.constant.AppLog.put(
             "角色标注点击：${annotation.name} characterId=${annotation.characterId} castRoleId=${annotation.castRoleId}"
         )
-        if (annotation.characterId > 0L) {
-            AiRoleEditDialog.show(supportFragmentManager, annotation.characterId)
-        } else {
-            AiMultiVoiceDialog.show(supportFragmentManager, openRoles = true)
-        }
+        AiMultiVoiceDialog.show(supportFragmentManager, openRoles = true)
     }
 
     /**
