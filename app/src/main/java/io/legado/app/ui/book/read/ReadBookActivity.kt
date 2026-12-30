@@ -3797,12 +3797,10 @@ class ReadBookActivity : BaseReadBookActivity(),
                             withContext(Main) {
                                 showAiChapterPurifyProgress(progress)
                                 if (
-                                    progress is AiChapterPurifyProgress.ChapterRulesStored &&
+                                    progress is AiChapterPurifyProgress.ChapterPurified &&
                                     progress.chapterIndex == chapterIndex &&
-                                    progress.addedRules > 0 &&
                                     ReadBook.book?.bookUrl == book.bookUrl &&
                                     ReadBook.durChapterIndex == chapterIndex &&
-                                    book.getUseReplaceRule() &&
                                     book.getAiChapterPurifyEnabled()
                                 ) {
                                     viewModel.replaceRuleChanged()
@@ -3915,6 +3913,12 @@ class ReadBookActivity : BaseReadBookActivity(),
                 R.string.ai_chapter_purify_rules_ready,
                 progress.chapterIndex + 1,
                 progress.candidateRules
+            )
+
+            is AiChapterPurifyProgress.ChapterPurified -> getString(
+                R.string.ai_chapter_purify_chapter_purified,
+                progress.chapterIndex + 1,
+                progress.chars
             )
 
             is AiChapterPurifyProgress.ReplacementApplied -> getString(

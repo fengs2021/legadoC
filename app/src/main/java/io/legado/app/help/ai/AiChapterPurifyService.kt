@@ -65,9 +65,12 @@ object AiChapterPurifyService {
         var addedRules = 0
         // 该章指纹 = 本书缓存原文的 SHA-256（不含任何替换规则、预处理配置或显示层设置）
         val enabledTypes = AiChapterPurifyConfig.enabledTypes()
+        // 旧版把 AI 净化结果生成为 ReplaceRule；升级到净化正文层后，清掉历史生成规则，避免规则库膨胀。
+        runCatching { appDb.replaceRuleDao.deleteByGroup(RULE_GROUP) }
+            .onFailure { AppLog.put("AI净化旧规则清理失败", it) }
         chapters.forEach { chapter ->
             currentCoroutineContext().ensureActive()
-            val cachedContent = BookHelp.getContent(book, chapter)
+            val cachedContent = BookHelp.getRawContent(book, chapter)
             if (cachedContent == null) {
                 skippedUncached++
                 AppLog.putAi(
@@ -109,7 +112,7 @@ object AiChapterPurifyService {
                     chapter = chapter,
                     content = cachedContent,
                     includeTitle = false,
-                    useReplace = true
+                    useReplace = false
                 )
                 val preprocessRules = AiChapterPurifyConfig.preprocessRules
                 AppLog.putAi(
@@ -183,50 +186,34 @@ object AiChapterPurifyService {
                         "effectiveRuleCount=${processedContent.effectiveReplaceRules?.size ?: 0}\n" +
                         "rulesAppliedBeforeAi=true"
                 )
-                val rules = AiChapterPurifyHelper.generateRules(
+                val purifiedText = AiChapterPurifyHelper.generatePurifiedText(
                     paragraphs = paragraphs,
                     chapterIndex = chapter.index,
                     onProgress = onProgress
                 )
                 currentCoroutineContext().ensureActive()
-                val chapterAddedRules = insertNewRules(book, rules)
-                addedRules += chapterAddedRules
-                if (chapterAddedRules > 0) {
-                    try {
-                        ContentProcessor.upReplaceRules()
-                        AppLog.putAi(
-                            "CHAPTER_PURIFY CHAPTER_REPLACEMENT_CACHE_REFRESHED chapter=${chapter.index + 1}\n" +
-                                "addedRules=$chapterAddedRules"
-                        )
-                    } catch (throwable: Throwable) {
-                        AppLog.putAi(
-                            "CHAPTER_PURIFY CHAPTER_REPLACEMENT_CACHE_REFRESH_FAILED chapter=${chapter.index + 1}\n" +
-                                "addedRules=$chapterAddedRules",
-                            throwable
-                        )
-                        throw throwable
-                    }
+                val saved = BookHelp.savePurifiedContent(book, chapter, purifiedText)
+                if (!saved) {
+                    throw AiChapterPurifyException("净化正文为空，未写入净化层")
                 }
+                addedRules += 1
                 AppLog.putAi(
-                    "CHAPTER_PURIFY RULES_READY chapter=${chapter.index + 1}\n" +
-                        "candidateRules=${rules.size}\n" +
-                        "addedRules=$chapterAddedRules\n" +
-                        "rules=${formatRules(rules)}"
+                    "CHAPTER_PURIFY PURIFIED_TEXT_SAVED chapter=${chapter.index + 1}\n" +
+                        "chars=${purifiedText.length}"
                 )
                 appDb.aiChapterPurifyRecordDao.insert(
                     AiChapterPurifyRecord(
                         bookUrl = book.bookUrl,
                         chapterIndex = chapter.index,
                         contentFingerprint = fingerprint,
-                        ruleCount = rules.size,
+                        ruleCount = 0,
                         processedTypes = enabledTypes.joinToString(",")
                     )
                 )
                 onProgress(
-                    AiChapterPurifyProgress.ChapterRulesStored(
+                    AiChapterPurifyProgress.ChapterPurified(
                         chapterIndex = chapter.index,
-                        candidateRules = rules.size,
-                        addedRules = chapterAddedRules
+                        chars = purifiedText.length
                     )
                 )
             } catch (exception: CancellationException) {

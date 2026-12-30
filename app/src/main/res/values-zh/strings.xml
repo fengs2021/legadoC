@@ -2105,7 +2105,7 @@
     <string name="ai_chapter_purify_request_accepted">AI请求已发出：第%1$d章，第%2$d/%3$d批，第%4$d次尝试，等待生成…</string>
     <string name="ai_chapter_purify_response_received">AI已返回：第%1$d章，第%2$d/%3$d批，正在校验规则…</string>
     <string name="ai_chapter_purify_rules_ready">第%1$d章返回 %2$d 条候选规则，正在应用…</string>
-    <string name="ai_chapter_purify_replacement_applied">AI替换完成：新增 %1$d 条规则。</string>
+    <string name="ai_chapter_purify_replacement_applied">AI 章节净化完成：共 %1$d 章。</string>
     <string name="ai_mcp">AI MCP 服务器</string>
     <string name="ai_add_mcp_server">添加 MCP 服务器</string>
     <string name="ai_add_mcp_server_summary">添加 Streamable HTTP MCP 接口</string>
@@ -2852,4 +2852,5 @@
     <string name="role_annotation_offset_summary">调整角色名字显示位置的上下偏移量（dp）。正数向上，负数向下</string>
     <string name="ai_chapter_purify_dialogue">对话修正</string>
     <string name="ai_chapter_purify_dialogue_summary">给所有人物说话内容准确加上中文双引号“”，并去掉叙述、心理、标题等非对话内容里误用的双引号；不改动文字本身。</string>
+    <string name="ai_chapter_purify_chapter_purified">第 %1$d 章净化正文已保存（%2$d 字）。</string>
 </resources>

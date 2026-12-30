@@ -62,6 +62,11 @@ sealed interface AiChapterPurifyProgress {
         val addedRules: Int
     ) : AiChapterPurifyProgress
 
+    data class ChapterPurified(
+        val chapterIndex: Int,
+        val chars: Int
+    ) : AiChapterPurifyProgress
+
     data class ReplacementApplied(
         val addedRules: Int
     ) : AiChapterPurifyProgress
@@ -84,6 +89,20 @@ object AiChapterPurifyHelper {
         val type: String?,
         val old: String?,
         val new: String?
+    )
+
+    private data class TextResponse(
+        val paragraphs: List<TextParagraph>?
+    )
+
+    private data class TextParagraph(
+        val id: Int,
+        val text: String?
+    )
+
+    private data class TextChunkItem(
+        val id: Int,
+        val text: String
     )
 
     fun sanitizeParagraphForModel(content: String): String {
@@ -164,6 +183,162 @@ object AiChapterPurifyHelper {
                 }
             }.awaitAll().flatten().distinctBy { it.old to it.new }
         }
+    }
+
+    /**
+     * 生成整章净化后的正文（新净化层入口）。
+     * 与旧规则生成不同：AI 直接返回每段修正后的完整文本，不再生成 ReplaceRule。
+     */
+    suspend fun generatePurifiedText(
+        paragraphs: List<AiChapterPurifyParagraph>,
+        chapterIndex: Int,
+        onProgress: suspend (AiChapterPurifyProgress) -> Unit = {}
+    ): String {
+        require(paragraphs.isNotEmpty()) { "章节没有可处理的内容" }
+        require(
+            AiChapterPurifyConfig.typoEnabled ||
+                AiChapterPurifyConfig.noiseEnabled ||
+                AiChapterPurifyConfig.adEnabled ||
+                AiChapterPurifyConfig.dialogueEnabled
+        ) { "请至少启用一种净化类型" }
+        val enabledTypes = AiChapterPurifyConfig.enabledTypes()
+        val chunks = splitIntoChunks(paragraphs, AiChapterPurifyConfig.segmentLimit, enabledTypes)
+        val target = AiChapterPurifyConfig.requireModelTarget()
+        AppLog.putAi(
+            "CHAPTER_PURIFY TEXT_BATCHES_PREPARED\n" +
+                "chapter=${chapterIndex + 1}\n" +
+                "paragraphs=${paragraphs.size}\n" +
+                "chunks=${chunks.size}\n" +
+                "enabledTypes=${enabledTypes.joinToString(",")}\n" +
+                "provider=${target.provider.name}\n" +
+                "model=${target.modelId}"
+        )
+        val semaphore = Semaphore(AiChapterPurifyConfig.concurrency)
+        val chunkResults = coroutineScope {
+            chunks.mapIndexed { chunkIndex, chunk ->
+                async {
+                    semaphore.withPermit {
+                        requestTextChunk(
+                            target = target,
+                            chapterIndex = chapterIndex,
+                            chunkIndex = chunkIndex + 1,
+                            totalChunks = chunks.size,
+                            paragraphs = chunk,
+                            enabledTypes = enabledTypes,
+                            onProgress = onProgress
+                        )
+                    }
+                }
+            }.awaitAll().flatten()
+        }
+        val byId = chunkResults.associate { it.id to it.text }
+        val ordered = paragraphs.map { paragraph ->
+            val corrected = byId[paragraph.id]
+            if (corrected == null) {
+                AppLog.putAi(
+                    "CHAPTER_PURIFY TEXT_PARAGRAPH_MISSING chapter=${chapterIndex + 1}\n" +
+                        "id=${paragraph.id}\n" +
+                        "fallback=original"
+                )
+                paragraph.content
+            } else {
+                corrected
+            }
+        }
+        val result = ordered.filter { it.isNotBlank() }.joinToString("\n")
+        if (result.isBlank()) throw AiChapterPurifyException("模型返回的净化正文为空")
+        return result
+    }
+
+    private suspend fun requestTextChunk(
+        target: AiChapterPurifyModelTarget,
+        chapterIndex: Int,
+        chunkIndex: Int,
+        totalChunks: Int,
+        paragraphs: List<AiChapterPurifyParagraph>,
+        enabledTypes: List<String>,
+        onProgress: suspend (AiChapterPurifyProgress) -> Unit
+    ): List<TextChunkItem> {
+        var lastFailure: Throwable? = null
+        repeat(AiChapterPurifyConfig.retryCount + 1) { attempt ->
+            try {
+                AppLog.putAi(
+                    "CHAPTER_PURIFY TEXT_BATCH_REQUEST chapter=${chapterIndex + 1}\n" +
+                        "batch=$chunkIndex/$totalChunks\n" +
+                        "attempt=${attempt + 1}\n" +
+                        "paragraphIds=${paragraphs.joinToString { it.id.toString() }}\n" +
+                        "chars=${paragraphs.sumOf { it.content.length }}"
+                )
+                val response = AiChatService.generateStructuredText(
+                    provider = target.provider,
+                    model = target.modelId,
+                    systemPrompt = buildTextSystemPrompt(enabledTypes),
+                    userContent = buildTextUserContent(paragraphs),
+                    temperature = 0.0,
+                    requestTemplate = AiChapterPurifyConfig.requestTemplate,
+                    onRequestAccepted = {
+                        onProgress(
+                            AiChapterPurifyProgress.RequestAccepted(
+                                chapterIndex = chapterIndex,
+                                chunkIndex = chunkIndex,
+                                totalChunks = totalChunks,
+                                attempt = attempt + 1
+                            )
+                        )
+                    },
+                    onStreamProgress = { progress ->
+                        onProgress(
+                            AiChapterPurifyProgress.StreamProgress(
+                                chapterIndex = chapterIndex,
+                                chunkIndex = chunkIndex,
+                                totalChunks = totalChunks,
+                                attempt = attempt + 1,
+                                progress = progress
+                            )
+                        )
+                    }
+                )
+                onProgress(
+                    AiChapterPurifyProgress.ResponseReceived(
+                        chapterIndex = chapterIndex,
+                        chunkIndex = chunkIndex,
+                        totalChunks = totalChunks
+                    )
+                )
+                val items = parseTextResponse(response, paragraphs)
+                AppLog.putAi(
+                    "CHAPTER_PURIFY TEXT_BATCH_PARSED chapter=${chapterIndex + 1}\n" +
+                        "batch=$chunkIndex/$totalChunks\n" +
+                        "attempt=${attempt + 1}\n" +
+                        "paragraphs=${items.size}"
+                )
+                return items
+            } catch (throwable: Throwable) {
+                if (throwable is CancellationException) throw throwable
+                if (throwable is AiThinkingInterruptLimitException) throw throwable
+                lastFailure = throwable
+                AppLog.putAi(
+                    "CHAPTER_PURIFY TEXT_BATCH_FAILED chapter=${chapterIndex + 1}\n" +
+                        "batch=$chunkIndex/$totalChunks\n" +
+                        "attempt=${attempt + 1}",
+                    throwable
+                )
+                if (attempt < AiChapterPurifyConfig.retryCount) {
+                    delay(300L * (attempt + 1))
+                }
+            }
+        }
+        AppLog.putAi(
+            "CHAPTER_PURIFY TEXT_BATCH_EXHAUSTED chapter=${chapterIndex + 1}\n" +
+                "batch=$chunkIndex/$totalChunks\n" +
+                "attempts=${AiChapterPurifyConfig.retryCount + 1}",
+            lastFailure
+        )
+        throw AiChapterPurifyException(
+            message = (lastFailure?.message ?: lastFailure?.javaClass?.simpleName ?: "未知错误") +
+                "（批次 $chunkIndex 重试 ${AiChapterPurifyConfig.retryCount + 1} 次后仍失败）",
+            cause = lastFailure
+        )
     }
 
     private suspend fun requestChunk(
@@ -262,6 +437,57 @@ object AiChapterPurifyHelper {
                 "${AiChapterPurifyConfig.retryCount + 1} 次后仍失败）",
             cause = lastFailure
         )
+    }
+
+    private fun buildTextSystemPrompt(enabledTypes: List<String>): String {
+        return """
+            You are a strict chapter text corrector. Do not use tools. Do not return analysis or reasoning.
+            Return exactly one JSON object and no Markdown fence:
+            {"paragraphs":[{"id":76,"text":"corrected full paragraph text"}]}
+            The id is the input paragraph number. Return every input id exactly once, in the original order.
+            Never merge, split, renumber, or invent paragraph ids. Paragraph boundaries are authoritative.
+            Only these correction types are enabled: ${enabledTypes.joinToString(",")}.
+            For ad: if the whole paragraph is a clearly unrelated advertisement, return an empty text value; otherwise return it unchanged.
+            For typo and noise: correct only obvious typos, garbling, abnormal markers, or site pollution. Do not rewrite normal prose.
+            For dialogue: add Chinese double quotes “ ” around every spoken utterance, and remove double quotes used in narration,
+            inner thoughts, titles, or other non-dialogue text. Do not change wording, order, or any punctuation other than
+            the dialogue quote marks. Do not double-wrap dialogue that already has correct quotes.
+            Preserve all other text exactly. Return an empty rules-independent result when uncertain.
+
+            Task prompt controlled by the user:
+            ${AiChapterPurifyConfig.prompt}
+        """.trimIndent()
+    }
+
+    private fun buildTextUserContent(paragraphs: List<AiChapterPurifyParagraph>): String {
+        return buildString {
+            append("Input paragraphs:\n")
+            paragraphs.forEach { paragraph ->
+                append('[').append(paragraph.id).append("] ")
+                append(sanitizeParagraphForModel(paragraph.content))
+                append('\n')
+            }
+        }
+    }
+
+    private fun parseTextResponse(
+        response: String,
+        paragraphs: List<AiChapterPurifyParagraph>
+    ): List<TextChunkItem> {
+        val parsed = try {
+            GSON.fromJson(response.trim(), TextResponse::class.java)
+        } catch (throwable: Throwable) {
+            throw AiChapterPurifyException("模型返回内容无法解析：模型返回的不是合法 JSON", throwable)
+        } ?: throw AiChapterPurifyException("模型没有返回内容")
+        val items = parsed.paragraphs
+            ?: throw AiChapterPurifyException("模型返回内容无法解析：缺少 paragraphs 数组")
+        val requestedIds = paragraphs.map { it.id }.toSet()
+        val result = items.mapNotNull { item ->
+            val text = item.text
+            if (item.id !in requestedIds || text == null) null else TextChunkItem(item.id, text)
+        }
+        if (result.isEmpty()) throw AiChapterPurifyException("模型返回的净化正文为空")
+        return result
     }
 
     private fun buildSystemPrompt(enabledTypes: List<String>): String {
