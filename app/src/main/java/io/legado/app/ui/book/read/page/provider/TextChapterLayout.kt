@@ -292,11 +292,10 @@ class TextChapterLayout(
             if (paragraph == null) return@forEach
             val lines = paragraph.textLines
             if (lines.isEmpty()) return@forEach
+            // 先按对话文本前缀找所在行；找不到再退回“该段第一个左引号行”。
+            // 不能按单字 charData 匹配：会把“子/了”等常见字命中的前一行误判成对话行。
             val line = lines.firstOrNull { line ->
-                line.text.contains(normalizedText.take(16)) ||
-                    line.columns.filterIsInstance<TextColumn>().any { column ->
-                        normalizedText.contains(column.charData) || column.charData in normalizedText
-                    }
+                line.text.contains(normalizedText.take(10))
             } ?: lines.firstOrNull { line ->
                 line.columns.filterIsInstance<TextColumn>().any {
                     it.charData.contains("“") || it.charData.contains("「")
