@@ -391,8 +391,9 @@ class AloudSoundEngine(
     }
 
     fun pause() {
-        if (!attached) return
+        // 不用 attached 拦截：音频焦点被抢时即便处于异常状态也要保证配乐停下来。
         bgm.pause()
+        log("暂停：配乐与随读暂停")
     }
 
     fun resume() {

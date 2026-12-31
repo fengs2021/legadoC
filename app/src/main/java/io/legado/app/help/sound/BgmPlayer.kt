@@ -37,6 +37,10 @@ class BgmPlayer(private val context: Context) {
     private var lastTrackStartAt = 0L
     private var minTrackMs = 60_000L
 
+    /** 朗读被暂停/音频焦点被抢走期间，迟到的切曲/起播回调不得把配乐重新拉起。 */
+    @Volatile
+    private var pausedByOwner = false
+
     private fun ensurePlayer(): ExoPlayer? {
         if (released) return null
         player?.let { return it }
@@ -99,6 +103,7 @@ class BgmPlayer(private val context: Context) {
 
     fun startForChapter(chapterIndex: Int) {
         mainScope.launch {
+            if (pausedByOwner) return@launch
             if (tracks.isEmpty()) return@launch
             val target = ((chapterIndex % tracks.size) + tracks.size) % tracks.size
             val exo = player
@@ -118,6 +123,7 @@ class BgmPlayer(private val context: Context) {
      */
     fun playTrackByName(name: String) {
         mainScope.launch {
+            if (pausedByOwner) return@launch
             val index = tracks.indexOfFirst { it.name == name }
             if (index < 0) {
                 ReadAloudDebugLog.add(TAG, "找不到配乐曲目：" + name)
@@ -141,6 +147,9 @@ class BgmPlayer(private val context: Context) {
     }
 
     fun pause() {
+        // 先置暂停标记：音频焦点被第三方抢走时，后台还有 delay 里的切曲/上一段回调，
+        // 不挡住它们会在 pause 之后又把 BGM 拉起来。
+        pausedByOwner = true
         mainScope.launch {
             if (!started) return@launch
             fadeTo(0f, FADE_OUT_MS) { ensurePlayer()?.pause() }
@@ -148,6 +157,7 @@ class BgmPlayer(private val context: Context) {
     }
 
     fun resume() {
+        pausedByOwner = false
         mainScope.launch {
             if (!started || tracks.isEmpty()) return@launch
             val exo = ensurePlayer() ?: return@launch
@@ -161,6 +171,7 @@ class BgmPlayer(private val context: Context) {
     }
 
     fun stop() {
+        pausedByOwner = false
         mainScope.launch { stopInternal() }
     }
 
@@ -192,6 +203,7 @@ class BgmPlayer(private val context: Context) {
     }
 
     private fun playCurrent(immediate: Boolean) {
+        if (pausedByOwner) return
         val track = tracks.getOrNull(trackIndex) ?: return
         val exo = ensurePlayer() ?: return
         val item = buildMediaItem(track) ?: run {
